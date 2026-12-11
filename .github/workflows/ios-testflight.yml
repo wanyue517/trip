@@ -1,6 +1,11 @@
 name: ios-testflight
 on:
   workflow_dispatch:
+    inputs:
+      include_amap:
+        type: boolean
+        description: Include the optional native AMap PoC
+        default: false
 
 permissions:
   contents: read
@@ -17,10 +22,15 @@ jobs:
     environment: testflight
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+      TRIP_USE_AMAP: ${{ inputs.include_amap && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Install the pinned AMap SDK
+        if: inputs.include_amap
+        working-directory: apps/ios
+        run: pod install
       - name: Sign, archive and upload for internal testing
         working-directory: apps/ios
         env:

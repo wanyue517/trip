@@ -15,6 +15,25 @@ jobs:
       - name: Verify the unsigned iOS Release archive
         working-directory: apps/ios
         run: bash ci/testflight.sh validate
+  amap-archive:
+    runs-on: macos-15
+    timeout-minutes: 12
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+      TRIP_USE_AMAP: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the pinned AMap SDK
+        working-directory: apps/ios
+        run: pod install
+      - name: Link the AMap bridge in an unsigned iPhone archive
+        working-directory: apps/ios
+        run: bash ci/testflight.sh validate
+      - name: Save resolved AMap dependency versions
+        uses: actions/upload-artifact@v4
+        with:
+          name: AMap-Podfile-lock
+          path: apps/ios/Podfile.lock
   simulator:
     runs-on: macos-15
     timeout-minutes: 30

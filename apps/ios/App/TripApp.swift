@@ -24,6 +24,9 @@ private struct RouteProbeView: View {
                     NavigationLink("照片元数据") {
                         PhotoProbeView()
                     }
+                    NavigationLink("高德地图验证") {
+                        MapProbeView()
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(20)

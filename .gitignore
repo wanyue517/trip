@@ -21,6 +21,8 @@ DerivedData/
 xcuserdata/
 *.xcuserstate
 .build/
+/apps/ios/Pods/
+/apps/ios/TripApp.xcworkspace/
 .DS_Store
 /.idea/
 /.vscode/

@@ -20,18 +20,28 @@ cleanup() {
 trap cleanup EXIT
 
 archive="$work_dir/TripApp.xcarchive"
+container=(-project TripApp.xcodeproj)
+if [[ "${TRIP_USE_AMAP:-false}" == true ]]; then
+    container=(-workspace TripApp.xcworkspace)
+fi
 archive_args=(
-    -project TripApp.xcodeproj
+    "${container[@]}"
     -scheme TripApp
     -configuration Release
     -destination 'generic/platform=iOS'
     -archivePath "$archive"
 )
+if [[ "${TRIP_USE_AMAP:-false}" == true ]]; then
+    archive_args+=('GCC_PREPROCESSOR_DEFINITIONS=$(inherited) TRIP_REQUIRE_AMAP=1')
+fi
 check_archive() {
     local app="$archive/Products/Applications/TripApp.app"
     test -s "$app/Assets.car"
     /usr/libexec/PlistBuddy -c 'Print :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconName' "$app/Info.plist" |
         grep -Fxq AppIcon
+    if [[ "${TRIP_USE_AMAP:-false}" == true ]]; then
+        test -d "$app/AMap.bundle"
+    fi
 }
 
 if [[ "$mode" == validate ]]; then

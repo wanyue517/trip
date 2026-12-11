@@ -1,0 +1,7 @@
+source 'https://cdn.cocoapods.org/'
+platform :ios, '17.0'
+
+target 'TripApp' do
+  pod 'AMap3DMap-NO-IDFA', '11.3.300'
+  pod 'AMapFoundation-NO-IDFA', '1.9.5'
+end

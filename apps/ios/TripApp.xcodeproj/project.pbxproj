@@ -80,6 +80,7 @@
                 MARKETING_VERSION = 0.0.1;
                 PRODUCT_BUNDLE_IDENTIFIER = com.wanyue.trip.poc;
                 PRODUCT_NAME = "$(TARGET_NAME)";
+                SWIFT_OBJC_BRIDGING_HEADER = "App/MapProbeBridge.h";
             };
             name = Debug;
         };
@@ -121,6 +122,7 @@
                 MARKETING_VERSION = 0.0.1;
                 PRODUCT_BUNDLE_IDENTIFIER = com.wanyue.trip.poc;
                 PRODUCT_NAME = "$(TARGET_NAME)";
+                SWIFT_OBJC_BRIDGING_HEADER = "App/MapProbeBridge.h";
             };
             name = Release;
         };
