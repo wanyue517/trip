@@ -109,7 +109,7 @@ struct TravelPreferencesView: View {
                         VStack(spacing: TripTheme.Space.xs) {
                             ForEach(TravelPreferences.Transport.allCases, id: \.self) { option in
                                 let selected = draft.excludedTransport.contains(option)
-                                AppChoice(kind: .checkbox, title: option.title, selected: selected) {
+                                AppChoice(title: option.title, kind: .checkbox, selected: selected) {
                                     if selected {
                                         draft.excludedTransport.removeAll { $0 == option }
                                     } else {
