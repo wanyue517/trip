@@ -9,6 +9,8 @@
 3. 在项目根目录执行 `python contracts/tests/smoke.py`，检查就绪、MySQL 读写、匿名访问拒绝，以及带游标的 UTF-8 事件重放。
 4. GitHub Actions 的 `ios-ci` 使用 macOS 15 和 Xcode 26.3。打开共享 scheme `TripApp` 可在 Xcode 复现 iPhone 模拟器 UI 测试。
 5. 使用授权模型前，设置 `TRIP_RUN_LIVE_MODEL_POC=true`，以及 `TRIP_MODEL_ENDPOINT`、`TRIP_MODEL_NAME`、`TRIP_MODEL_KEY`。Endpoint 为支持 JSON Schema 的 HTTPS Chat Completions 完整地址。Maven 验证会额外发送一条固定的虚构意图请求。CI 默认跳过这条请求。
+6. 配置授权的 `AMAP_WEB_KEY` 后，运行 `python contracts/tests/live_amap.py` 采样交通覆盖。输出仅保留核实状态、来源和时间。
+7. 在配置有 boto3 和测试凭证的环境中，设置 `TRIP_S3_ENDPOINT`、`TRIP_S3_TEST_BUCKET`、`AWS_DEFAULT_REGION`，运行 `python contracts/tests/live_s3.py`。使用专用测试桶，凭证需能写入、读取及清理 `trip-poc/` 下的测试对象。
 
 ## 依赖版本
 
@@ -23,7 +25,7 @@
 
 | 项目 | 验证方法 |
 |---|---|
-| 服务端 | 运行 Java 17 构建与本地 HTTP 冒烟。云端使用 MySQL 8.4 服务容器。 |
+| 服务端 | Java 17 构建、本地 MySQL 8.0.37 迁移及 HTTP 冒烟通过。云端 MySQL 8.4 集成通过。 |
 | iOS 模拟器 | 跟踪 `ios-ci` 中的编译与路线抽屉 UI 测试。 |
 | 高德与铁路参考 | 使用独立高德 iOS 与 Web 测试 Key。对照 `contracts/fixtures/transport-samples.csv` 的十组候选，记录查询日期、数据来源、模式及核实状态。铁路参考不可用时标待核实，由用户查询官方渠道。存储字段以实际账号授权为准。 |
 | 模型 | 先用本地 HTTP stub 覆盖结构化输出、失败、限额和超时，再用独立测试 Key 检查实际服务的 Schema 支持、耗时、用量和数据保留条款。 |

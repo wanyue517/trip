@@ -1,4 +1,5 @@
 """Check the packaged local app against the PoC contract using only the standard library."""
+import codecs
 import json
 import os
 import time
@@ -26,6 +27,15 @@ def wait_for_readiness():
             time.sleep(1)
 
 
+def replay(cursor):
+    request = Request(BASE_URL + "/api/v1/poc/events", headers={"Last-Event-ID": str(cursor)})
+    decoder = codecs.getincrementaldecoder("utf-8")()
+    with urlopen(request, timeout=3) as response:
+        assert response.headers.get_content_type() == "text/event-stream"
+        chunks = [decoder.decode(chunk) for chunk in iter(lambda: response.read(1), b"")]
+    return ("".join(chunks) + decoder.decode(b"", final=True)).splitlines()
+
+
 def main():
     wait_for_readiness()
     _, health = get("/actuator/health")
@@ -42,13 +52,12 @@ def main():
     else:
         raise AssertionError("The protected endpoint accepted an anonymous request")
 
-    headers, stream = get("/api/v1/poc/events", {"Last-Event-ID": "1"})
-    assert headers.get_content_type() == "text/event-stream"
-    lines = stream.decode("utf-8").splitlines()
+    lines = replay(1)
     assert [line for line in lines if line.startswith("id:")] == ["id:2", "id:3"]
     events = [json.loads(line[5:]) for line in lines if line.startswith("data:")]
     assert [event["seq"] for event in events] == [2, 3]
     assert events[0]["message"] == "正在核实交通"
+    assert not replay(3)
     print("Packaged application smoke passed")
 
 
