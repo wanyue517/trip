@@ -10,7 +10,7 @@ enum AccountFixture {
             guard let data = request.httpBody,
                   let form = try? JSONDecoder().decode(LoginForm.self, from: data),
                   form.username.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "traveler",
-                  form.password == "examplepass42" else {
+                  form.password == "examplepassword" else {
                 return try response(url, status: 400, data: Optional<AccountProfile>.none)
             }
             if url.path.hasSuffix("/register"), form.inviteCode != "sampleinvite" {

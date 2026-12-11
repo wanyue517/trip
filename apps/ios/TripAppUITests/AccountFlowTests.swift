@@ -15,9 +15,14 @@ final class AccountFlowTests: XCTestCase {
         enter("traveler", in: username, app: app)
         XCTAssertEqual(username.value as? String, "traveler")
         focus(password, in: app)
-        let fixturePassword = "examplepass42"
+        let fixturePassword = "examplepassword"
+        let keyboard = app.keyboards.firstMatch
+        guard keyboard.waitForExistence(timeout: 8) else {
+            XCTFail("The software keyboard did not open for the password field.")
+            return
+        }
         for character in fixturePassword {
-            password.typeText(String(character))
+            keyboard.keys.matching(NSPredicate(format: "label =[c] %@", String(character))).firstMatch.tap()
         }
         XCTAssertEqual((password.value as? String)?.count, fixturePassword.count)
         enter("sampleinvite", in: invitation, app: app)
