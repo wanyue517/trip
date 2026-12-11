@@ -73,6 +73,8 @@
                 CODE_SIGN_STYLE = Automatic;
                 CURRENT_PROJECT_VERSION = 1;
                 GENERATE_INFOPLIST_FILE = YES;
+                INFOPLIST_KEY_NSMicrophoneUsageDescription = "用于录制你主动口述的旅行需求。";
+                INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "用于在设备上将录音转写为可编辑的文字。";
                 INFOPLIST_KEY_UILaunchScreen_Generation = YES;
                 INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
                 MARKETING_VERSION = 0.0.1;
@@ -112,6 +114,8 @@
                 CODE_SIGN_STYLE = Automatic;
                 CURRENT_PROJECT_VERSION = 1;
                 GENERATE_INFOPLIST_FILE = YES;
+                INFOPLIST_KEY_NSMicrophoneUsageDescription = "用于录制你主动口述的旅行需求。";
+                INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "用于在设备上将录音转写为可编辑的文字。";
                 INFOPLIST_KEY_UILaunchScreen_Generation = YES;
                 INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
                 MARKETING_VERSION = 0.0.1;

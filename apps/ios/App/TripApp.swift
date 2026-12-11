@@ -18,6 +18,12 @@ private struct RouteProbeView: View {
                     Button("查看示例节点") { showsRoute = true }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.large)
+                    NavigationLink("录音与转写") {
+                        SpeechProbeView()
+                    }
+                    NavigationLink("照片元数据") {
+                        PhotoProbeView()
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(20)
