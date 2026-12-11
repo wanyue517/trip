@@ -58,6 +58,13 @@ def main():
         raise AssertionError("The protected endpoint accepted an anonymous request")
 
     if is_poc:
+        try:
+            get("/api/v1/poc/events", {"Last-Event-ID": "invalid"})
+        except HTTPError as error:
+            assert error.code == 400
+            assert json.loads(error.read())["requestId"] == error.headers["X-Request-Id"]
+        else:
+            raise AssertionError("An invalid SSE cursor should return 400")
         lines = replay(1)
         assert [line for line in lines if line.startswith("id:")] == ["id:2", "id:3"]
         events = [json.loads(line[5:]) for line in lines if line.startswith("data:")]
