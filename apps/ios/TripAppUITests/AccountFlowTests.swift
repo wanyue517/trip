@@ -14,8 +14,12 @@ final class AccountFlowTests: XCTestCase {
         let password = app.secureTextFields["密码"]
         enter("traveler", in: username, app: app)
         XCTAssertEqual(username.value as? String, "traveler")
-        enter("examplepass42", in: password, app: app)
-        XCTAssertGreaterThanOrEqual((password.value as? String)?.count ?? 0, 10)
+        focus(password, in: app)
+        let fixturePassword = "examplepass42"
+        for character in fixturePassword {
+            password.typeText(String(character))
+        }
+        XCTAssertEqual((password.value as? String)?.count, fixturePassword.count)
         enter("sampleinvite", in: invitation, app: app)
         XCTAssertEqual(invitation.value as? String, "sampleinvite")
         let register = app.buttons["注册并登录"]
@@ -56,9 +60,14 @@ final class AccountFlowTests: XCTestCase {
 
     @MainActor
     private func enter(_ text: String, in field: XCUIElement, app: XCUIApplication) {
+        focus(field, in: app)
+        field.typeText(text)
+    }
+
+    @MainActor
+    private func focus(_ field: XCUIElement, in app: XCUIApplication) {
         XCTAssertTrue(field.waitForExistence(timeout: 8))
         if !field.isHittable { app.swipeUp() }
         field.tap()
-        field.typeText(text)
     }
 }

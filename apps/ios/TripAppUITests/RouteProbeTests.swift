@@ -26,7 +26,9 @@ final class RouteProbeTests: XCTestCase {
         let draft = app.textViews["speech-probe-draft"]
         XCTAssertTrue(draft.waitForExistence(timeout: 5))
         draft.tap()
-        draft.typeText("Chengdu")
+        for character in "Chengdu" {
+            draft.typeText(String(character))
+        }
         XCTAssertEqual(draft.value as? String, "Chengdu")
         XCTAssertTrue(app.buttons["开始录音"].exists)
     }
