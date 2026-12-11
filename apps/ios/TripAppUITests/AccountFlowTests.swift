@@ -9,15 +9,25 @@ final class AccountFlowTests: XCTestCase {
 
         openAccount(app, title: "账号与登录")
         app.buttons["受邀注册"].tap()
-        enter("traveler", in: app.textFields["账号名"], app: app)
-        enter("Test-password-42", in: app.secureTextFields["密码"], app: app)
-        enter("sample-invite", in: app.textFields["邀请码"], app: app)
+        let username = app.textFields["账号名"]
+        let invitation = app.textFields["邀请码"]
+        let password = app.secureTextFields["密码"]
+        enter("traveler", in: username, app: app)
+        XCTAssertEqual(username.value as? String, "traveler")
+        enter("examplepass42", in: password, app: app)
+        XCTAssertGreaterThanOrEqual((password.value as? String)?.count ?? 0, 10)
+        enter("sampleinvite", in: invitation, app: app)
+        XCTAssertEqual(invitation.value as? String, "sampleinvite")
         let register = app.buttons["注册并登录"]
         if !register.isHittable { app.swipeUp() }
         register.tap()
 
         let profile = app.staticTexts["account-profile-name"]
-        XCTAssertTrue(profile.waitForExistence(timeout: 8))
+        guard profile.waitForExistence(timeout: 8) else {
+            let error = app.staticTexts["account-error"]
+            XCTFail(error.exists ? error.label : "The profile did not appear after registration.")
+            return
+        }
         XCTAssertEqual(profile.label, "测试旅客")
 
         app.terminate()

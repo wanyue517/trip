@@ -9,10 +9,11 @@ enum AccountFixture {
         case ("POST", "/api/v1/auth/login"), ("POST", "/api/v1/auth/register"):
             guard let data = request.httpBody,
                   let form = try? JSONDecoder().decode(LoginForm.self, from: data),
-                  form.username == "traveler", form.password == "Test-password-42" else {
-                return try response(url, status: 401, data: Optional<AccountProfile>.none)
+                  form.username.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "traveler",
+                  form.password.utf8.count >= 10 else {
+                return try response(url, status: 400, data: Optional<AccountProfile>.none)
             }
-            if url.path.hasSuffix("/register"), form.inviteCode != "sample-invite" {
+            if url.path.hasSuffix("/register"), form.inviteCode != "sampleinvite" {
                 return try response(url, status: 403, data: Optional<AccountProfile>.none)
             }
             let credentials = FixtureCredentials(accessToken: "fixture-expired-access",
