@@ -25,7 +25,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install the pinned AMap SDK
         working-directory: apps/ios
-        run: pod install
+        run: pod install --deployment
       - name: Link the AMap bridge in an unsigned iPhone archive
         working-directory: apps/ios
         run: bash ci/testflight.sh validate

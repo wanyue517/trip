@@ -1,0 +1,21 @@
+PODS:
+  - AMap3DMap-NO-IDFA (11.3.300):
+    - AMapFoundation-NO-IDFA (>= 1.9.0)
+  - AMapFoundation-NO-IDFA (1.9.5)
+
+DEPENDENCIES:
+  - AMap3DMap-NO-IDFA (= 11.3.300)
+  - AMapFoundation-NO-IDFA (= 1.9.5)
+
+SPEC REPOS:
+  trunk:
+    - AMap3DMap-NO-IDFA
+    - AMapFoundation-NO-IDFA
+
+SPEC CHECKSUMS:
+  AMap3DMap-NO-IDFA: c22c0ae69b07bdfd5cd596cd4989ab82286b7aaf
+  AMapFoundation-NO-IDFA: 37eb4bcf65104744fafb1784e7c9534f0be3fecc
+
+PODFILE CHECKSUM: 1576120d5dc2548143331fb7d94b555d7d28d39a
+
+COCOAPODS: 1.17.0

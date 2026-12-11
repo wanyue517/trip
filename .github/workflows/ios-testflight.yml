@@ -30,7 +30,7 @@ jobs:
       - name: Install the pinned AMap SDK
         if: inputs.include_amap
         working-directory: apps/ios
-        run: pod install
+        run: pod install --deployment
       - name: Sign, archive and upload for internal testing
         working-directory: apps/ios
         env:
