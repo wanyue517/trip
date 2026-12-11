@@ -72,21 +72,59 @@ struct AppSecretInput: View {
     let placeholder: String
     @Binding var value: String
     var contentType: UITextContentType = .password
-    @FocusState private var focused: Bool
+    @State private var focused = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: TripTheme.Space.small) {
             AppText(title, role: .caption)
-            SecureField(placeholder, text: $value)
-                .font(.body)
-                .textContentType(contentType)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .accessibilityLabel(title)
-                .focused($focused)
+            SecureTextField(title: title, placeholder: placeholder, contentType: contentType,
+                            value: $value, focused: $focused)
                 .padding(.horizontal, TripTheme.Space.standard)
                 .frame(minHeight: TripTheme.Layout.fieldHeight)
                 .modifier(AppFieldSurface(focused: focused, invalid: false))
+        }
+    }
+
+    private struct SecureTextField: UIViewRepresentable {
+        let title: String
+        let placeholder: String
+        let contentType: UITextContentType
+        @Binding var value: String
+        @Binding var focused: Bool
+        @Environment(\.isEnabled) private var isEnabled
+
+        func makeUIView(context: Context) -> UITextField {
+            let field = UITextField()
+            field.isSecureTextEntry = true
+            field.autocapitalizationType = .none
+            field.autocorrectionType = .no
+            field.font = .preferredFont(forTextStyle: .body)
+            field.adjustsFontForContentSizeCategory = true
+            field.placeholder = placeholder
+            field.accessibilityLabel = title
+            field.delegate = context.coordinator
+            field.addTarget(context.coordinator, action: #selector(Coordinator.editingChanged(_:)), for: .editingChanged)
+            return field
+        }
+
+        func updateUIView(_ field: UITextField, context: Context) {
+            context.coordinator.input = self
+            if field.textContentType != contentType { field.textContentType = contentType }
+            if field.text != value { field.text = value }
+            field.isEnabled = isEnabled
+        }
+
+        func makeCoordinator() -> Coordinator { Coordinator(input: self) }
+
+        @MainActor
+        final class Coordinator: NSObject, UITextFieldDelegate {
+            var input: SecureTextField
+
+            init(input: SecureTextField) { self.input = input }
+
+            @objc func editingChanged(_ field: UITextField) { input.value = field.text ?? "" }
+            func textFieldDidBeginEditing(_ textField: UITextField) { input.focused = true }
+            func textFieldDidEndEditing(_ textField: UITextField) { input.focused = false }
         }
     }
 }
