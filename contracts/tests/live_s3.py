@@ -1,13 +1,15 @@
 """Check a private S3-compatible test bucket using one synthetic image."""
 import base64
 import os
+import sys
 import time
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from uuid import uuid4
 
 from boto3 import client
 from botocore.config import Config
+from botocore.exceptions import BotoCoreError, ClientError
 
 PIXEL = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOQi9oCAAHGAS12wgv0AAAAAElFTkSuQmCC"
@@ -52,4 +54,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (BotoCoreError, ClientError, URLError, TimeoutError) as error:
+        sys.exit(f"Storage probe request failed ({type(error).__name__})")

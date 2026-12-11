@@ -33,7 +33,24 @@
 | 私有存储 | 用合成图片测试短期签名 PUT、HEAD、签名 GET、过期拒绝以及无签名访问拒绝。记录供应商配置和测试结果。 |
 | iOS 真机及分发 | 确认 Bundle ID 与签名团队后，检查原生地图标注/折线和抽屉手势，验证麦克风授权、取消、中文转写及拒绝后继续输入，检查有无 GPS 的 JPEG/HEIC 和签名安装。 |
 
-真机、授权数据、外部测试账号及许可记录仍需补齐。M0 通过后进入 W02。
+真机、授权数据、外部测试账号及许可记录仍需补齐。W02、W03 已提前推进可独立验收的工程和设计系统，账号与会话业务按原计划在 M0 验收后开展。
+
+### 在 GitHub 跑供应商联调
+
+在 [仓库环境设置](https://github.com/wanyue517/trip/settings/environments) 创建 `m0-providers`，只配置要联调的供应商。凭证放在对应环境的 Secrets。
+
+| 探针 | Variables | Secrets |
+|---|---|---|
+| 高德交通 | 无 | `AMAP_WEB_KEY` |
+| 模型 | `TRIP_MODEL_ENDPOINT`、`TRIP_MODEL_NAME` | `TRIP_MODEL_KEY` |
+| 私有对象存储 | `TRIP_S3_ENDPOINT`、`TRIP_S3_TEST_BUCKET`、`AWS_DEFAULT_REGION` | `AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY`，使用临时凭证时增加 `AWS_SESSION_TOKEN` |
+
+在 [M0 供应商工作流](https://github.com/wanyue517/trip/actions/workflows/m0-provider-checks.yml) 选择 **Run workflow → main**，再选择 `amap`、`model`、`storage` 或 `all`。手动运行才会调用供应商。日常推送只验证配置检查逻辑。
+
+- 高德需要 Web 服务 Key。工作流产物 `amap-transport-coverage` 汇总十组路线的查询时间、来源与覆盖状态。铁路状态仍需按供给许可核对。
+- 模型使用支持 JSON Schema 的 HTTPS Chat Completions 完整地址，发送一条固定虚构的中文意图。
+- 存储使用专用私有测试桶。测试账号应能在 `trip-poc/` 下上传、读取和删除测试文件。工作流创建一张合成图片，验证签名失效后清理该对象。
+- 工作流提示缺少字段时，只补对应探针的配置。若供应商限制来源 IP，使用允许当前来源的授权测试配置，或按本页的本地命令联调。
 
 ### 真机操作
 

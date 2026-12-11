@@ -1,0 +1,105 @@
+name: m0-provider-checks
+on:
+  push:
+    paths:
+      - .github/workflows/m0-provider-checks.yml
+      - contracts/tests/provider_env.py
+      - contracts/tests/test_provider_env.py
+  workflow_dispatch:
+    inputs:
+      provider:
+        description: Select the authorized test provider to check
+        type: choice
+        required: true
+        default: amap
+        options: [amap, model, storage, all]
+
+permissions:
+  contents: read
+
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s contracts/tests -p test_provider_env.py
+
+  amap:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && (inputs.provider == 'amap' || inputs.provider == 'all')
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: m0-providers
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check ten transport samples
+        env:
+          AMAP_WEB_KEY: ${{ secrets.AMAP_WEB_KEY }}
+        run: |
+          python3 contracts/tests/provider_env.py amap
+          python3 contracts/tests/live_amap.py > "$RUNNER_TEMP/amap-coverage.json"
+      - name: Upload transport coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: amap-transport-coverage
+          path: ${{ runner.temp }}/amap-coverage.json
+          if-no-files-found: ignore
+
+  model:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && (inputs.provider == 'model' || inputs.provider == 'all')
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    environment: m0-providers
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - name: Check a structured Chinese travel intent
+        env:
+          TRIP_RUN_LIVE_MODEL_POC: 'true'
+          TRIP_MODEL_ENDPOINT: ${{ vars.TRIP_MODEL_ENDPOINT }}
+          TRIP_MODEL_NAME: ${{ vars.TRIP_MODEL_NAME }}
+          TRIP_MODEL_KEY: ${{ secrets.TRIP_MODEL_KEY }}
+        run: |
+          python3 contracts/tests/provider_env.py model
+          cd server
+          sh ./mvnw -B -pl trip-bootstrap -am -Dtest=LiveModelProbeTest -Dsurefire.failIfNoSpecifiedTests=false test
+
+  storage:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && (inputs.provider == 'storage' || inputs.provider == 'all')
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: m0-providers
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install the S3 SDK
+        run: python3 -m pip install boto3==1.44.22
+      - name: Check private signed upload and expiry
+        env:
+          TRIP_S3_ENDPOINT: ${{ vars.TRIP_S3_ENDPOINT }}
+          TRIP_S3_TEST_BUCKET: ${{ vars.TRIP_S3_TEST_BUCKET }}
+          AWS_DEFAULT_REGION: ${{ vars.AWS_DEFAULT_REGION }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
+        run: |
+          python3 contracts/tests/provider_env.py storage
+          python3 contracts/tests/live_s3.py

@@ -24,5 +24,6 @@ xcuserdata/
 /apps/ios/Pods/
 /apps/ios/TripApp.xcworkspace/
 .DS_Store
+__pycache__/
 /.idea/
 /.vscode/
