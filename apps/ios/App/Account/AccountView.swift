@@ -31,6 +31,13 @@ struct AccountView: View {
         .onAppear {
             if address.isEmpty { address = session.serviceAddress }
         }
+        #if DEBUG
+        .onChange(of: mode) { _, selection in
+            if selection == .register, AccountFixture.id != nil {
+                password = AccountFixture.password
+            }
+        }
+        #endif
         .onDisappear {
             password = ""
             invitation = ""

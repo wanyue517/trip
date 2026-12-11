@@ -2,6 +2,12 @@
 import Foundation
 
 enum AccountFixture {
+    static let password = "examplepassword"
+
+    static var id: UUID? {
+        ProcessInfo.processInfo.environment["TRIP_AUTH_FIXTURE_ID"].flatMap(UUID.init(uuidString:))
+    }
+
     static func exchange(_ request: URLRequest) async throws -> (Data, URLResponse) {
         guard let url = request.url else { throw APIClientError.invalidResponse }
         let user = AccountProfile(id: "42", username: "traveler", displayName: "测试旅客")
@@ -10,7 +16,7 @@ enum AccountFixture {
             guard let data = request.httpBody,
                   let form = try? JSONDecoder().decode(LoginForm.self, from: data),
                   form.username.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "traveler",
-                  form.password == "examplepassword" else {
+                  form.password == password else {
                 return try response(url, status: 400, data: Optional<AccountProfile>.none)
             }
             if url.path.hasSuffix("/register"), form.inviteCode != "sampleinvite" {

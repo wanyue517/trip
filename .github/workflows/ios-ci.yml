@@ -70,9 +70,7 @@ jobs:
             CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- build-for-testing
       - name: Boot the selected simulator
         timeout-minutes: 6
-        run: |
-          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
-          xcrun simctl bootstatus '${{ steps.simulator.outputs.id }}' -b
+        run: xcrun simctl bootstatus '${{ steps.simulator.outputs.id }}' -b
       - name: Run UI tests
         working-directory: apps/ios
         # Hosted XCTest startup can consume ten minutes before the first test runs.

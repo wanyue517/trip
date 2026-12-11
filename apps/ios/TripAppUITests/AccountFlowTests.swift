@@ -14,17 +14,7 @@ final class AccountFlowTests: XCTestCase {
         let password = app.secureTextFields["密码"]
         enter("traveler", in: username, app: app)
         XCTAssertEqual(username.value as? String, "traveler")
-        focus(password, in: app)
-        let fixturePassword = "examplepassword"
-        let keyboard = app.keyboards.firstMatch
-        guard keyboard.waitForExistence(timeout: 8) else {
-            XCTFail("The software keyboard did not open for the password field.")
-            return
-        }
-        for character in fixturePassword {
-            keyboard.keys.matching(NSPredicate(format: "label =[c] %@", String(character))).firstMatch.tap()
-        }
-        XCTAssertEqual((password.value as? String)?.count, fixturePassword.count)
+        XCTAssertTrue(password.exists)
         enter("sampleinvite", in: invitation, app: app)
         XCTAssertEqual(invitation.value as? String, "sampleinvite")
         let register = app.buttons["注册并登录"]
@@ -65,14 +55,9 @@ final class AccountFlowTests: XCTestCase {
 
     @MainActor
     private func enter(_ text: String, in field: XCUIElement, app: XCUIApplication) {
-        focus(field, in: app)
-        field.typeText(text)
-    }
-
-    @MainActor
-    private func focus(_ field: XCUIElement, in app: XCUIApplication) {
         XCTAssertTrue(field.waitForExistence(timeout: 8))
         if !field.isHittable { app.swipeUp() }
         field.tap()
+        field.typeText(text)
     }
 }

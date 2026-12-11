@@ -124,8 +124,7 @@ final class AccountSession {
 
     static func makeDefault() -> AccountSession {
         #if DEBUG
-        if let value = ProcessInfo.processInfo.environment["TRIP_AUTH_FIXTURE_ID"],
-           let id = UUID(uuidString: value) {
+        if let id = AccountFixture.id {
             return AccountSession(addressKey: "trip.account.fixture.address." + id.uuidString,
                                   service: "com.wanyue.trip.account.fixture." + id.uuidString,
                                   initialAddress: "https://account.example.test", transport: AccountFixture.exchange)
