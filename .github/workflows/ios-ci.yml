@@ -5,6 +5,16 @@ permissions:
   contents: read
 
 jobs:
+  archive:
+    runs-on: macos-15
+    timeout-minutes: 10
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify the unsigned iOS Release archive
+        working-directory: apps/ios
+        run: bash ci/testflight.sh validate
   simulator:
     runs-on: macos-15
     timeout-minutes: 25

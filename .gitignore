@@ -2,8 +2,16 @@
 .env.*
 !.env.example
 *.p12
+*.cer
+*.csr
+*.p12.b64.txt
+*.p8.b64.txt
+*.mobileprovision.b64.txt
 *.mobileprovision
 *.p8
+*.key
+*.xcarchive/
+*.ipa
 *.jks
 *.xcconfig.local
 Local.xcconfig

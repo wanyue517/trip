@@ -2,7 +2,7 @@
 <Scheme LastUpgradeVersion="2630" version="1.7">
   <BuildAction parallelizeBuildables="YES" buildImplicitDependencies="YES">
     <BuildActionEntries>
-      <BuildActionEntry buildForTesting="YES" buildForRunning="YES" buildForProfiling="NO" buildForArchiving="NO" buildForAnalyzing="YES">
+      <BuildActionEntry buildForTesting="YES" buildForRunning="YES" buildForProfiling="NO" buildForArchiving="YES" buildForAnalyzing="YES">
         <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="A00000000000000000000002" BuildableName="TripApp.app" BlueprintName="TripApp" ReferencedContainer="container:TripApp.xcodeproj"/>
       </BuildActionEntry>
     </BuildActionEntries>
@@ -19,4 +19,5 @@
       <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="A00000000000000000000002" BuildableName="TripApp.app" BlueprintName="TripApp" ReferencedContainer="container:TripApp.xcodeproj"/>
     </BuildableProductRunnable>
   </LaunchAction>
+  <ArchiveAction buildConfiguration="Release" revealArchiveInOrganizer="YES"/>
 </Scheme>
