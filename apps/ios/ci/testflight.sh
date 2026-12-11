@@ -53,7 +53,7 @@ package_unsigned_ipa() {
     ditto "$archive/Products/Applications/TripApp.app" "$app"
     executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Info.plist")"
     /usr/libexec/PlistBuddy -c 'Print :DTPlatformName' "$app/Info.plist" | grep -Fxq iphoneos
-    xcrun lipo -verify_arch arm64 "$app/$executable"
+    xcrun lipo "$app/$executable" -verify_arch arm64
     if codesign --display "$app" >/dev/null 2>&1; then
         codesign --remove-signature "$app"
     fi
