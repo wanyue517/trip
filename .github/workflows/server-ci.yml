@@ -22,7 +22,6 @@ jobs:
           --health-cmd="mysqladmin ping -h 127.0.0.1 --silent"
           --health-interval=5s --health-timeout=5s --health-retries=20
     env:
-      DB_URL: jdbc:mysql://127.0.0.1:${{ job.services.mysql.ports[3306] }}/trip_poc?sslMode=DISABLED&allowPublicKeyRetrieval=true
       DB_USER: trip_poc
       DB_PASSWORD: poc-test-password
       SPRING_PROFILES_ACTIVE: poc
@@ -37,6 +36,8 @@ jobs:
         working-directory: server
         run: sh ./mvnw -B verify
       - name: Test the packaged application against MySQL
+        env:
+          DB_URL: jdbc:mysql://127.0.0.1:${{ job.services.mysql.ports[3306] }}/trip_poc?sslMode=DISABLED&allowPublicKeyRetrieval=true
         run: |
           java -jar server/trip-bootstrap/target/trip-bootstrap-0.0.1-poc.jar > "$RUNNER_TEMP/trip-poc.log" 2>&1 &
           trap 'kill "$!" 2>/dev/null || true' EXIT
