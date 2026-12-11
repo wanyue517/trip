@@ -36,7 +36,7 @@ jobs:
           path: apps/ios/Podfile.lock
   simulator:
     runs-on: macos-15
-    timeout-minutes: 30
+    timeout-minutes: 40
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     steps:
@@ -73,8 +73,8 @@ jobs:
         run: xcrun simctl bootstatus '${{ steps.simulator.outputs.id }}' -b
       - name: Run UI tests
         working-directory: apps/ios
-        # XCTest can take over five minutes to start on a fresh hosted simulator.
-        timeout-minutes: 12
+        # Hosted XCTest startup can consume ten minutes before the first test runs.
+        timeout-minutes: 18
         run: |
           xcodebuild -project TripApp.xcodeproj -scheme TripApp \
             -destination 'platform=iOS Simulator,id=${{ steps.simulator.outputs.id }}' \
