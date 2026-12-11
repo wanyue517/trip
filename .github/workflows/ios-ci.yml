@@ -17,7 +17,7 @@ jobs:
         run: bash ci/testflight.sh validate
   simulator:
     runs-on: macos-15
-    timeout-minutes: 25
+    timeout-minutes: 30
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     steps:
@@ -54,7 +54,8 @@ jobs:
         run: xcrun simctl bootstatus '${{ steps.simulator.outputs.id }}' -b
       - name: Run UI tests
         working-directory: apps/ios
-        timeout-minutes: 6
+        # XCTest can take over five minutes to start on a fresh hosted simulator.
+        timeout-minutes: 12
         run: |
           xcodebuild -project TripApp.xcodeproj -scheme TripApp \
             -destination 'platform=iOS Simulator,id=${{ steps.simulator.outputs.id }}' \
