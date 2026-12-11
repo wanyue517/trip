@@ -34,6 +34,7 @@ final class AccountFlowTests: XCTestCase {
         openAccount(app, title: "账号资料")
         XCTAssertTrue(profile.waitForExistence(timeout: 8))
         XCTAssertEqual(profile.label, "测试旅客")
+        verifyTravelPreferences(in: app)
         app.buttons["退出登录"].tap()
         XCTAssertTrue(app.textFields["账号名"].waitForExistence(timeout: 8))
 
@@ -41,6 +42,31 @@ final class AccountFlowTests: XCTestCase {
         app.launch()
         openAccount(app, title: "账号与登录")
         XCTAssertTrue(app.textFields["账号名"].waitForExistence(timeout: 8))
+    }
+
+    @MainActor
+    private func verifyTravelPreferences(in app: XCUIApplication) {
+        let link = app.buttons["旅行偏好"]
+        XCTAssertTrue(link.waitForExistence(timeout: 8))
+        link.tap()
+        let economy = app.buttons["省钱"]
+        XCTAssertTrue(economy.waitForExistence(timeout: 8))
+        XCTAssertFalse(economy.isSelected)
+        economy.tap()
+
+        let save = app.buttons["保存旅行偏好"]
+        for _ in 0..<3 where !save.isHittable { app.swipeUp() }
+        save.tap()
+        let confirmation = app.staticTexts["旅行偏好已保存"]
+        if !confirmation.isHittable { app.swipeUp() }
+        XCTAssertTrue(confirmation.waitForExistence(timeout: 8))
+
+        let back = app.navigationBars.buttons.firstMatch
+        back.tap()
+        link.tap()
+        XCTAssertTrue(economy.waitForExistence(timeout: 8))
+        XCTAssertTrue(economy.isSelected)
+        back.tap()
     }
 
     @MainActor

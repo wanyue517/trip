@@ -13,6 +13,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -65,6 +66,17 @@ class AuthController {
     @GetMapping("/api/v1/users/me")
     R<AuthService.ProfileView> me(@AuthenticationPrincipal Jwt jwt, HttpServletResponse response) {
         return ok(response, service.profile(Long.parseLong(jwt.getSubject())));
+    }
+
+    @GetMapping("/api/v1/users/me/preferences")
+    R<TravelPreferences> preferences(@AuthenticationPrincipal Jwt jwt, HttpServletResponse response) {
+        return ok(response, service.preferences(Long.parseLong(jwt.getSubject())));
+    }
+
+    @PatchMapping("/api/v1/users/me/preferences")
+    R<TravelPreferences> updatePreferences(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody TravelPreferences body,
+                                          HttpServletResponse response) {
+        return ok(response, service.updatePreferences(Long.parseLong(jwt.getSubject()), body));
     }
 
     private void limit(String scope, HttpServletRequest request, String username) {

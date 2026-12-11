@@ -75,6 +75,9 @@ struct AccountView: View {
                 AppText(user.displayName, role: .section)
                     .accessibilityIdentifier("account-profile-name")
                 AppText(user.username, color: TripTheme.Palette.secondaryText)
+                NavigationLink("旅行偏好") { TravelPreferencesView(session: session) }
+                    .buttonStyle(AppActionStyle(variant: .secondary))
+                    .disabled(session.isBusy)
                 AppButton(title: "退出登录", variant: .danger, loading: session.isBusy) {
                     Task { await session.logout() }
                 }

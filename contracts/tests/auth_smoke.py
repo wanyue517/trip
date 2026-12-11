@@ -56,6 +56,28 @@ def one_time_invite():
     return next(data for status, data in outcomes if status == 201)
 
 
+def verify_preferences(first, other):
+    path = "/users/me/preferences"
+    defaults = {"homeCity": "", "budget": "UNSPECIFIED", "excludedTransport": [], "pace": "UNSPECIFIED"}
+    token, other_token = first["accessToken"], other["accessToken"]
+    assert call("GET", path, token=token) == defaults
+    call("GET", path, expected=401)
+    call("PATCH", path, {"budget": "ECONOMY"}, expected=401)
+    for invalid in ({"homeCity": "城" * 81}, {"pace": "FAST"}, {"excludedTransport": [None]}):
+        call("PATCH", path, invalid, token=token, expected=400)
+
+    stored = {"homeCity": "成都", "budget": "ECONOMY", "excludedTransport": ["FLIGHT"], "pace": "RELAXED"}
+    assert call("PATCH", path, {**stored, "homeCity": " 成都 "}, token=token) == stored
+    assert call("GET", path, token=token) == stored
+    assert call("GET", path, token=other_token) == defaults
+
+    assert call("PATCH", path, {"budget": "COMFORT"}, token=other_token) == {**defaults, "budget": "COMFORT"}
+    cleared = {**stored, "homeCity": "", "excludedTransport": []}
+    assert call("PATCH", path, {"homeCity": "", "excludedTransport": []}, token=token) == cleared
+    assert call("GET", path, token=token) == cleared
+    print("Travel preference defaults, validation, partial updates, clearing and account isolation passed")
+
+
 def main():
     call("GET", "/users/me", expected=401)
     call("POST", "/auth/register", {
@@ -67,6 +89,7 @@ def main():
     user = first["user"]
     assert isinstance(user["id"], str) and user["id"] != other["user"]["id"]
     assert call("GET", "/users/me", token=first["accessToken"]) == user
+    verify_preferences(first, other)
     call("POST", "/auth/login", {"username": user["username"], "password": "invalid"}, expected=401)
     login = call("POST", "/auth/login", {"username": user["username"].upper(), "password": PASSWORD})
     assert login["user"] == user

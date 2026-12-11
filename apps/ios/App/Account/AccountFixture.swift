@@ -3,6 +3,7 @@ import Foundation
 
 enum AccountFixture {
     static let password = "examplepassword"
+    private static let preferences = Preferences()
 
     static var id: UUID? {
         ProcessInfo.processInfo.environment["TRIP_AUTH_FIXTURE_ID"].flatMap(UUID.init(uuidString:))
@@ -28,6 +29,8 @@ enum AccountFixture {
         case ("GET", "/api/v1/users/me"):
             let data = request.value(forHTTPHeaderField: "Authorization") == "Bearer fixture-renewed-access" ? user : nil
             return try response(url, status: data == nil ? 401 : 200, data: data)
+        case ("GET", "/api/v1/users/me/preferences"), ("PATCH", "/api/v1/users/me/preferences"):
+            return try await preferenceResponse(request, url: url)
         case ("POST", "/api/v1/auth/token/refresh"):
             guard let data = request.httpBody,
                   let form = try? JSONDecoder().decode(RefreshForm.self, from: data),
@@ -41,6 +44,32 @@ enum AccountFixture {
             return try response(url, status: authorized ? 200 : 401, data: authorized ? ["revoked": true] : nil)
         default:
             return try response(url, status: 404, data: Optional<AccountProfile>.none)
+        }
+    }
+
+    private static func preferenceResponse(_ request: URLRequest, url: URL) async throws -> (Data, URLResponse) {
+        guard request.value(forHTTPHeaderField: "Authorization") == "Bearer fixture-renewed-access" else {
+            return try response(url, status: 401, data: Optional<TravelPreferences>.none)
+        }
+        if request.httpMethod == "GET" {
+            return try await response(url, status: 200, data: preferences.value)
+        }
+        guard let body = request.httpBody,
+              let patch = try? JSONDecoder().decode(TravelPreferences.Patch.self, from: body) else {
+            return try response(url, status: 400, data: Optional<TravelPreferences>.none)
+        }
+        return try await response(url, status: 200, data: preferences.update(patch))
+    }
+
+    private actor Preferences {
+        private(set) var value = TravelPreferences.defaults
+
+        func update(_ patch: TravelPreferences.Patch) -> TravelPreferences {
+            value.homeCity = patch.homeCity ?? value.homeCity
+            value.budget = patch.budget ?? value.budget
+            value.excludedTransport = patch.excludedTransport ?? value.excludedTransport
+            value.pace = patch.pace ?? value.pace
+            return value
         }
     }
 

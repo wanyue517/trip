@@ -91,10 +91,40 @@ paths:
                     properties:
                       data: {$ref: '#/components/schemas/User'}
         '401': {$ref: '#/components/responses/Error'}
+  /users/me/preferences:
+    get:
+      summary: Read the authenticated user's travel preferences
+      security: [{bearer: []}]
+      responses:
+        '200': {$ref: '#/components/responses/Preferences'}
+        '401': {$ref: '#/components/responses/Error'}
+    patch:
+      summary: Update the authenticated user's travel preferences
+      description: Omitted fields keep their current values. Use an empty string to clear homeCity, an empty array to clear transport exclusions, and UNSPECIFIED to clear budget or pace.
+      security: [{bearer: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PreferencePatch'}
+      responses:
+        '200': {$ref: '#/components/responses/Preferences'}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
 components:
   securitySchemes:
     bearer: {type: http, scheme: bearer, bearerFormat: JWT}
   schemas:
+    PreferencePatch:
+      type: object
+      properties:
+        homeCity: {type: string, maxLength: 80}
+        budget: {type: string, enum: [UNSPECIFIED, ECONOMY, BALANCED, COMFORT]}
+        excludedTransport:
+          type: array
+          maxItems: 5
+          items: {type: string, enum: [DRIVING, RAIL, FLIGHT, COACH, FERRY]}
+        pace: {type: string, enum: [UNSPECIFIED, RELAXED, BALANCED, PACKED]}
     Login:
       type: object
       required: [username, password]
@@ -121,6 +151,19 @@ components:
         message: {type: string}
         requestId: {type: string, format: uuid}
   responses:
+    Preferences:
+      description: Current travel preferences, with defaults for settings the user has never saved
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Success'
+              - type: object
+                properties:
+                  data:
+                    allOf:
+                      - $ref: '#/components/schemas/PreferencePatch'
+                      - required: [homeCity, budget, excludedTransport, pace]
     Tokens:
       description: Authentication succeeded
       content:

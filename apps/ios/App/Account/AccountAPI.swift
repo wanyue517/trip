@@ -45,6 +45,13 @@ struct AccountAPI: Sendable {
         try await client.send(.get, path: ["api", "v1", "users", "me"], bearerToken: accessToken)
     }
 
+    func preferences(using accessToken: String, patch: TravelPreferences.Patch?) async throws -> TravelPreferences {
+        let body = try patch.map { try JSONEncoder().encode($0) }
+        return try await client.send(patch == nil ? .get : .patch,
+                                     path: ["api", "v1", "users", "me", "preferences"],
+                                     body: body, bearerToken: accessToken)
+    }
+
     func rotate(_ refreshToken: String) async throws -> AccountCredentials {
         try await client.send(.post, path: ["api", "v1", "auth", "token", "refresh"],
                               body: JSONEncoder().encode(RefreshBody(refreshToken: refreshToken)))

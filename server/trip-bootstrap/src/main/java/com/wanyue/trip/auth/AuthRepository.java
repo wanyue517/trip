@@ -7,20 +7,24 @@ import java.sql.Statement;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.PreparedStatementCreator;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.stereotype.Repository;
+import tools.jackson.databind.json.JsonMapper;
 
 @Repository
 @Profile("auth & !poc")
 class AuthRepository {
     private final JdbcTemplate db;
+    private final JsonMapper json;
 
-    AuthRepository(JdbcTemplate db) {
+    AuthRepository(JdbcTemplate db, JsonMapper json) {
         this.db = db;
+        this.json = json;
     }
 
     Optional<User> userByName(String username) {
@@ -29,6 +33,39 @@ class AuthRepository {
 
     Optional<User> userById(long id) {
         return db.query("SELECT * FROM sys_user WHERE id = ?", this::user, id).stream().findFirst();
+    }
+
+    TravelPreferences preferences(long userId) {
+        return db.query("""
+            SELECT COALESCE(home_city, '') AS home_city,
+                   COALESCE(JSON_UNQUOTE(budget_pref), 'UNSPECIFIED') AS budget,
+                   COALESCE(transport_pref, JSON_ARRAY()) AS excluded_transport,
+                   COALESCE(JSON_UNQUOTE(JSON_EXTRACT(interests_json, '$.pace')), 'UNSPECIFIED') AS pace
+              FROM user_preference WHERE user_id = ?
+            """, (row, index) -> new TravelPreferences(
+                row.getString("home_city"),
+                TravelPreferences.Budget.valueOf(row.getString("budget")),
+                List.of(json.readValue(row.getString("excluded_transport"), TravelPreferences.Transport[].class)),
+                TravelPreferences.Pace.valueOf(row.getString("pace"))
+            ), userId).stream().findFirst().orElseGet(TravelPreferences::defaults);
+    }
+
+    void updatePreferences(long userId, TravelPreferences patch) {
+        String city = patch.homeCity() == null ? null : patch.homeCity().strip();
+        String budget = patch.budget() == null ? null : patch.budget().name();
+        String excluded = patch.excludedTransport() == null ? null
+            : json.writeValueAsString(patch.excludedTransport().stream().distinct().toList());
+        String pace = patch.pace() == null ? null : patch.pace().name();
+        db.update("""
+            INSERT INTO user_preference(user_id, home_city, budget_pref, transport_pref, interests_json)
+            VALUES (?, NULLIF(?, ''), JSON_QUOTE(?), CAST(? AS JSON), IF(? IS NULL, NULL, JSON_OBJECT('pace', ?))) AS incoming
+            ON DUPLICATE KEY UPDATE
+                home_city = IF(? IS NULL, user_preference.home_city, incoming.home_city),
+                budget_pref = COALESCE(incoming.budget_pref, user_preference.budget_pref),
+                transport_pref = COALESCE(incoming.transport_pref, user_preference.transport_pref),
+                interests_json = IF(? IS NULL, user_preference.interests_json,
+                    JSON_SET(COALESCE(user_preference.interests_json, JSON_OBJECT()), '$.pace', ?))
+            """, userId, city, budget, excluded, pace, pace, city, pace, pace);
     }
 
     boolean consumeInvite(byte[] hash, Instant now) {

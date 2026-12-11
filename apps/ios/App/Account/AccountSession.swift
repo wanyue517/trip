@@ -59,6 +59,37 @@ final class AccountSession {
         }
     }
 
+    func preferences(patch: TravelPreferences.Patch? = nil) async -> TravelPreferences? {
+        var result: TravelPreferences?
+        await perform {
+            let api = try AccountAPI(address: serviceAddress, transport: transport)
+            guard let tokens = try await store.load(accountID: api.origin) else {
+                user = nil
+                throw SignInNotice.expired
+            }
+            do {
+                result = try await requestPreferences(api: api, tokens: tokens, patch: patch)
+            } catch APIClientError.server(status: 401, code: _, requestId: _) {
+                try await store.delete(accountID: api.origin)
+                user = nil
+                throw SignInNotice.expired
+            } catch APIClientError.server(status: 400, code: _, requestId: _) {
+                throw SignInNotice.invalidPreferences
+            }
+        }
+        return result
+    }
+
+    private func requestPreferences(api: AccountAPI, tokens: SessionTokens,
+                                    patch: TravelPreferences.Patch?) async throws -> TravelPreferences {
+        do {
+            return try await api.preferences(using: tokens.accessToken, patch: patch)
+        } catch APIClientError.server(status: 401, code: _, requestId: _) {
+            let renewed = try await refresh(using: api, tokens: tokens)
+            return try await api.preferences(using: renewed.accessToken, patch: patch)
+        }
+    }
+
     func logout() async {
         await perform {
             let api = try AccountAPI(address: serviceAddress, transport: transport)
@@ -109,6 +140,7 @@ final class AccountSession {
     private func message(for error: Error) -> String {
         switch error {
         case SignInNotice.expired: "登录已过期，请重新登录。"
+        case SignInNotice.invalidPreferences: "旅行偏好格式有误，请检查出发城市和选项。"
         case is KeychainTokenStore.KeychainError: "暂时无法读取或保存登录信息，请解锁设备后重试。"
         case APIClientError.invalidAddress: "请输入有效的 HTTPS 服务地址。"
         case APIClientError.server(status: 400, code: _, requestId: _): "账号、密码或邀请码格式有误。"
@@ -120,7 +152,7 @@ final class AccountSession {
         }
     }
 
-    private enum SignInNotice: Error { case expired }
+    private enum SignInNotice: Error { case expired, invalidPreferences }
 
     static func makeDefault() -> AccountSession {
         #if DEBUG

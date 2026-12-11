@@ -96,6 +96,18 @@ class AuthService {
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
     }
 
+    public TravelPreferences preferences(long userId) {
+        profile(userId);
+        return repository.preferences(userId);
+    }
+
+    @Transactional
+    public TravelPreferences updatePreferences(long userId, TravelPreferences patch) {
+        profile(userId);
+        repository.updatePreferences(userId, patch);
+        return repository.preferences(userId);
+    }
+
     private TokenResponse openSession(ProfileView profile, Instant now) {
         String refresh = AuthTokens.refreshToken();
         long family = repository.insertFamily(Long.parseLong(profile.id()), AuthTokens.hash(refresh),
