@@ -31,13 +31,26 @@ jobs:
                       sys.exit(0)
           sys.exit("No iPhone simulator available")
           ' >> "$GITHUB_OUTPUT"
-      - name: Build and test
+      - name: Compile the app and UI tests
         working-directory: apps/ios
+        timeout-minutes: 6
         run: |
           xcodebuild -project TripApp.xcodeproj -scheme TripApp \
             -destination 'platform=iOS Simulator,id=${{ steps.simulator.outputs.id }}' \
+            -destination-timeout 90 -derivedDataPath "${{ runner.temp }}/TripAppBuild" \
+            CODE_SIGNING_ALLOWED=NO build-for-testing
+      - name: Boot the selected simulator
+        timeout-minutes: 6
+        run: xcrun simctl bootstatus '${{ steps.simulator.outputs.id }}' -b
+      - name: Run UI tests
+        working-directory: apps/ios
+        timeout-minutes: 6
+        run: |
+          xcodebuild -project TripApp.xcodeproj -scheme TripApp \
+            -destination 'platform=iOS Simulator,id=${{ steps.simulator.outputs.id }}' \
+            -destination-timeout 90 -derivedDataPath "${{ runner.temp }}/TripAppBuild" \
             -resultBundlePath "${{ runner.temp }}/TripApp.xcresult" \
-            -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO test
+            -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO test-without-building
       - name: Upload simulator test results
         if: always()
         uses: actions/upload-artifact@v4
