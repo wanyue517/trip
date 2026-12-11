@@ -2,6 +2,8 @@
 
 `ios-ci` 验证无签名的 Release 归档、App 图标和模拟器。需要上传时，在 GitHub Actions 手动运行 `ios-testflight` 的 `main` 分支。工作流使用 Xcode 26.3 签名、归档和上传，导出的构建限 TestFlight 内部测试。
 
+如需自行签名，从 `ios-ci` 的 Artifacts 下载 `TripApp-unsigned-ipa`，解压 GitHub 提供的 ZIP 后取得 `TripApp-unsigned.ipa`。这是普通的 arm64 iPhone Release 版本。使用自己的签名身份和匹配的描述文件签名后再安装。
+
 ## 1. 准备 Apple 账号和文件
 
 1. 在 Apple Developer 的 Certificates, Identifiers & Profiles 中注册显式 App ID。在 App Store Connect 的 Apps 中建立 iOS App 记录，选择相同的 Bundle ID。

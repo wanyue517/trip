@@ -14,7 +14,13 @@ jobs:
       - uses: actions/checkout@v4
       - name: Verify the unsigned iOS Release archive
         working-directory: apps/ios
-        run: bash ci/testflight.sh validate
+        run: bash ci/testflight.sh validate "${{ runner.temp }}/TripApp-unsigned.ipa"
+      - name: Upload the unsigned iPhone IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: TripApp-unsigned-ipa
+          path: ${{ runner.temp }}/TripApp-unsigned.ipa
+          if-no-files-found: error
   amap-archive:
     runs-on: macos-15
     timeout-minutes: 12

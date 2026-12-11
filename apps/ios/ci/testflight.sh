@@ -4,7 +4,7 @@ set -euo pipefail
 mode="${1:-}"
 case "$mode" in
     validate|upload) ;;
-    *) echo "Usage: bash ci/testflight.sh {validate|upload}" >&2; exit 2 ;;
+    *) echo "Usage: bash ci/testflight.sh validate [unsigned.ipa] | upload" >&2; exit 2 ;;
 esac
 
 umask 077
@@ -44,6 +44,30 @@ check_archive() {
     fi
 }
 
+package_unsigned_ipa() {
+    local output="$1"
+    local payload="$work_dir/Payload"
+    local app="$payload/TripApp.app"
+    local executable
+
+    ditto "$archive/Products/Applications/TripApp.app" "$app"
+    executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Info.plist")"
+    /usr/libexec/PlistBuddy -c 'Print :DTPlatformName' "$app/Info.plist" | grep -Fxq iphoneos
+    xcrun lipo -verify_arch arm64 "$app/$executable"
+    if codesign --display "$app" >/dev/null 2>&1; then
+        codesign --remove-signature "$app"
+    fi
+    if codesign --display "$app" >/dev/null 2>&1 ||
+        [[ -e "$app/_CodeSignature" || -e "$app/embedded.mobileprovision" ]]; then
+        echo "::error::The unsigned IPA must not contain an app signature or provisioning profile"
+        exit 1
+    fi
+
+    ditto -c -k --norsrc --keepParent "$payload" "$output"
+    unzip -tq "$output"
+    unzip -Z1 "$output" | grep -Fx "Payload/TripApp.app/$executable"
+}
+
 if [[ "$mode" == validate ]]; then
     export_help="$(xcodebuild -help 2>&1)"
     for option in app-store-connect testFlightInternalTestingOnly authenticationKeyPath; do
@@ -54,6 +78,9 @@ if [[ "$mode" == validate ]]; then
     done
     xcodebuild "${archive_args[@]}" CODE_SIGNING_ALLOWED=NO archive
     check_archive
+    if [[ -n "${2:-}" ]]; then
+        package_unsigned_ipa "$2"
+    fi
     exit
 fi
 
