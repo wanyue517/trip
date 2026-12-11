@@ -54,7 +54,7 @@ final class RouteProbeTests: XCTestCase {
         app.buttons["检查连接"].tap()
         let version = app.staticTexts["foundation-schema-version"]
         XCTAssertTrue(version.waitForExistence(timeout: 5))
-        XCTAssertEqual(version.label, "数据库版本 003")
+        XCTAssertEqual(version.label, "数据库版本 004")
     }
 
     @MainActor

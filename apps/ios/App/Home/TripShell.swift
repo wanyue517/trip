@@ -3,6 +3,7 @@ import SwiftUI
 struct TripShell: View {
     @State private var tab: TripTab = .home
     @State private var draft = ""
+    @State private var account = AccountSession.makeDefault()
 
     var body: some View {
         TabView(selection: $tab) {
@@ -44,6 +45,10 @@ struct TripShell: View {
                     AppHeader(title: "我的")
                     AppCard {
                         VStack(spacing: TripTheme.Space.medium) {
+                            NavigationLink(account.user == nil ? "账号与登录" : "账号资料") {
+                                AccountView(session: account)
+                            }
+                            .buttonStyle(AppActionStyle())
                             NavigationLink("组件目录") { ComponentCatalogView() }
                                 .buttonStyle(AppActionStyle(variant: .secondary))
                             NavigationLink("验证工具") { RouteProbeView() }
@@ -58,6 +63,7 @@ struct TripShell: View {
         }
         .tabViewStyle(.page(indexDisplayMode: .never))
         .tint(TripTheme.Palette.action)
+        .task { await account.restore() }
     }
 }
 

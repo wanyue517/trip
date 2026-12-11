@@ -66,7 +66,7 @@ struct FoundationProbeView: View {
                       let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil) else {
                     throw APIClientError.invalidResponse
                 }
-                let responseBody = #"{"code":0,"message":"ok","requestId":"6535db65-ffd8-4aca-9066-4f04227e6736","data":{"database":"UP","schemaVersion":"003"}}"#
+                let responseBody = #"{"code":0,"message":"ok","requestId":"6535db65-ffd8-4aca-9066-4f04227e6736","data":{"database":"UP","schemaVersion":"004"}}"#
                 return (Data(responseBody.utf8), response)
             }
         }

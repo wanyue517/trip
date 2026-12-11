@@ -67,6 +67,30 @@ struct AppTextArea: View {
     }
 }
 
+struct AppSecretInput: View {
+    let title: String
+    let placeholder: String
+    @Binding var value: String
+    var contentType: UITextContentType = .password
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: TripTheme.Space.small) {
+            AppText(title, role: .caption)
+            SecureField(placeholder, text: $value)
+                .font(.body)
+                .textContentType(contentType)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .accessibilityLabel(title)
+                .focused($focused)
+                .padding(.horizontal, TripTheme.Space.standard)
+                .frame(minHeight: TripTheme.Layout.fieldHeight)
+                .modifier(AppFieldSurface(focused: focused, invalid: false))
+        }
+    }
+}
+
 private struct AppFieldSurface: ViewModifier {
     let focused: Bool
     let invalid: Bool

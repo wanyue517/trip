@@ -1,0 +1,104 @@
+import SwiftUI
+
+struct AccountView: View {
+    let session: AccountSession
+    @State private var mode: Mode = .login
+    @State private var address = ""
+    @State private var username = ""
+    @State private var password = ""
+    @State private var invitation = ""
+
+    var body: some View {
+        AppScaffold {
+            if let user = session.user {
+                profileCard(user)
+            } else {
+                form
+            }
+            if let message = session.errorMessage {
+                AppText(message, color: TripTheme.Palette.danger)
+                    .accessibilityIdentifier("account-error")
+                if session.user == nil && !session.serviceAddress.isEmpty {
+                    AppButton(title: "重试恢复登录", variant: .quiet, disabled: session.isBusy) {
+                        Task { await session.restore() }
+                    }
+                }
+            }
+        }
+        .navigationTitle("旅行账号")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
+        .onAppear {
+            if address.isEmpty { address = session.serviceAddress }
+        }
+        .onDisappear {
+            password = ""
+            invitation = ""
+        }
+    }
+
+    private var form: some View {
+        AppCard(padding: TripTheme.Space.gutter) {
+            VStack(alignment: .leading, spacing: TripTheme.Space.standard) {
+                AppSegmented(options: Mode.allCases, title: { $0.rawValue }, selection: $mode)
+                AppInput(title: "服务地址", placeholder: "https://", value: $address, keyboard: .URL)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                AppInput(title: "账号名", placeholder: "输入账号名", value: $username)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                AppSecretInput(title: "密码", placeholder: "输入密码", value: $password,
+                               contentType: mode == .register ? .newPassword : .password)
+                if mode == .register {
+                    AppInput(title: "邀请码", placeholder: "输入收到的邀请码", value: $invitation)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                }
+                AppButton(title: mode == .register ? "注册并登录" : "登录账号", loading: session.isBusy,
+                          disabled: !canSubmit, action: submit)
+            }
+        }
+        .disabled(session.isBusy)
+    }
+
+    private func profileCard(_ user: AccountProfile) -> some View {
+        AppCard(padding: TripTheme.Space.gutter) {
+            VStack(alignment: .leading, spacing: TripTheme.Space.standard) {
+                AppTag(text: "已登录", positive: true)
+                AppText(user.displayName, role: .section)
+                    .accessibilityIdentifier("account-profile-name")
+                AppText(user.username, color: TripTheme.Palette.secondaryText)
+                AppButton(title: "退出登录", variant: .danger, loading: session.isBusy) {
+                    Task { await session.logout() }
+                }
+            }
+        }
+    }
+
+    private var canSubmit: Bool {
+        !address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !password.isEmpty
+            && (mode == .login || !invitation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    }
+
+    private func submit() {
+        let submittedAddress = address
+        let submittedUsername = username
+        let submittedPassword = password
+        let submittedInvite = mode == .register ? invitation.trimmingCharacters(in: .whitespacesAndNewlines) : nil
+        password = ""
+        Task {
+            await session.signIn(address: submittedAddress, username: submittedUsername,
+                                 password: submittedPassword, invitation: submittedInvite)
+            if session.user != nil {
+                invitation = ""
+                mode = .login
+            }
+        }
+    }
+
+    private enum Mode: String, CaseIterable {
+        case login = "登录"
+        case register = "受邀注册"
+    }
+}
