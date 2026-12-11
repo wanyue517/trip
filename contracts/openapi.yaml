@@ -1,0 +1,51 @@
+openapi: 3.1.0
+info:
+  title: Trip App local PoC
+  version: 0.0.1-poc
+servers:
+  - url: http://127.0.0.1:8080
+paths:
+  /api/v1/poc/status:
+    get:
+      summary: Verify the database migration and mapper
+      responses:
+        '200':
+          description: Round trip verified
+          headers:
+            X-Request-Id:
+              schema: { type: string, format: uuid }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, message, requestId, data]
+                properties:
+                  code: { const: 0 }
+                  message: { const: ok }
+                  requestId: { type: string, format: uuid }
+                  data:
+                    type: object
+                    required: [database]
+                    properties:
+                      database: { const: UP }
+  /api/v1/poc/events:
+    get:
+      summary: Replay the fixed synthetic event sequence
+      parameters:
+        - in: header
+          name: Last-Event-ID
+          schema: { type: integer, default: 0 }
+      responses:
+        '200':
+          description: Events with IDs strictly greater than the supplied cursor
+          content:
+            text/event-stream:
+              schema: { type: string }
+        '400':
+          description: The cursor is not an integer
+  /api/v1/poc/protected:
+    get:
+      summary: Check that anonymous callers are denied
+      responses:
+        '401':
+          description: Authentication required

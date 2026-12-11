@@ -1,0 +1,33 @@
+# W01 技术验证 · 0.0.1-poc
+
+本阶段实现独立的 PoC 验证程序。路线验证页的节点和进度流使用合成数据。
+
+## 复现
+
+1. 在专用 MySQL 测试实例新建空数据库与测试用户，将 JDBC URL、用户名和密码分别设置为 `DB_URL`、`DB_USER`、`DB_PASSWORD`。本地用 Spring profile `poc`，服务默认监听本机 8080。
+2. 进入 `server`，在 Windows 执行 `.\mvnw.cmd -B verify`，在 macOS/Linux 执行 `./mvnw -B verify`。用 Java 17 启动 `trip-bootstrap/target/trip-bootstrap-0.0.1-poc.jar`。
+3. 在项目根目录执行 `python contracts/tests/smoke.py`，检查就绪、MySQL 读写、匿名访问拒绝，以及带游标的 UTF-8 事件重放。
+4. GitHub Actions 的 `ios-ci` 使用 macOS 15 和 Xcode 26.3。打开共享 scheme `TripApp` 可在 Xcode 复现 iPhone 模拟器 UI 测试。
+5. 使用授权模型前，设置 `TRIP_RUN_LIVE_MODEL_POC=true`，以及 `TRIP_MODEL_ENDPOINT`、`TRIP_MODEL_NAME`、`TRIP_MODEL_KEY`。Endpoint 为支持 JSON Schema 的 HTTPS Chat Completions 完整地址。Maven 验证会额外发送一条固定的虚构意图请求。CI 默认跳过这条请求。
+
+## 依赖版本
+
+| 依赖 | 本阶段版本 |
+|---|---|
+| Java / Maven Wrapper | 17.0.14 / Maven 3.9.9，Wrapper 3.3.2 |
+| Spring Boot / MyBatis-Plus / springdoc | 4.1.3 / 3.5.18 / 3.2.1 |
+| Flyway、MySQL Connector/J 和 Spring Security | 由 Spring Boot 4.1.3 BOM 锁定 |
+| iOS | 部署目标 17，Swift 6 模式，云端 Xcode 26.3 |
+
+## M0 验证项
+
+| 项目 | 验证方法 |
+|---|---|
+| 服务端 | 运行 Java 17 构建与本地 HTTP 冒烟。云端使用 MySQL 8.4 服务容器。 |
+| iOS 模拟器 | 跟踪 `ios-ci` 中的编译与路线抽屉 UI 测试。 |
+| 高德与铁路参考 | 使用独立高德 iOS 与 Web 测试 Key。对照 `contracts/fixtures/transport-samples.csv` 的十组候选，记录查询日期、数据来源、模式及核实状态。铁路参考不可用时标待核实，由用户查询官方渠道。存储字段以实际账号授权为准。 |
+| 模型 | 先用本地 HTTP stub 覆盖结构化输出、失败、限额和超时，再用独立测试 Key 检查实际服务的 Schema 支持、耗时、用量和数据保留条款。 |
+| 私有存储 | 用合成图片测试短期签名 PUT、HEAD、签名 GET、过期拒绝以及无签名访问拒绝。记录供应商配置和测试结果。 |
+| iOS 真机及分发 | 确认 Bundle ID 与签名团队后，检查原生地图标注/折线和抽屉手势，验证麦克风授权、取消、中文转写及拒绝后继续输入，检查有无 GPS 的 JPEG/HEIC 和签名安装。 |
+
+真机、授权数据、外部测试账号及许可记录仍需补齐。M0 通过后进入 W02。
