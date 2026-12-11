@@ -8,7 +8,7 @@ jobs:
   verify:
     strategy:
       matrix:
-        profile: [poc, foundation]
+        profile: [poc, foundation, auth]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
@@ -41,10 +41,19 @@ jobs:
       - name: Test the packaged application against MySQL
         env:
           DB_URL: jdbc:mysql://127.0.0.1:${{ job.services.mysql.ports[3306] }}/trip_${{ matrix.profile }}?sslMode=DISABLED&allowPublicKeyRetrieval=true
+          MYSQL_CONTAINER: ${{ job.services.mysql.id }}
         run: |
+          if [ "$SPRING_PROFILES_ACTIVE" = auth ]; then
+            export TRIP_AUTH_JWT_KEY="$(openssl rand -base64 32)"
+          fi
           java -jar server/trip-bootstrap/target/trip-bootstrap-0.0.1-poc.jar > "$RUNNER_TEMP/trip-poc.log" 2>&1 &
           trap 'kill "$!" 2>/dev/null || true' EXIT
           python3 contracts/tests/smoke.py
+          if [ "$SPRING_PROFILES_ACTIVE" = auth ]; then
+            docker exec -i -e MYSQL_PWD="$DB_PASSWORD" "$MYSQL_CONTAINER" \
+              mysql --user="$DB_USER" trip_auth < contracts/tests/auth-fixtures.sql
+            python3 contracts/tests/auth_smoke.py
+          fi
       - name: Show server log on failure
         if: failure()
         run: |

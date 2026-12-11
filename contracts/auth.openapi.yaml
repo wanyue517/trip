@@ -1,0 +1,151 @@
+openapi: 3.1.0
+info:
+  title: Trip Account API
+  version: 0.0.1-poc
+servers:
+  - url: /api/v1
+paths:
+  /auth/register:
+    post:
+      summary: Register with an active invitation and open a session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/Login'
+                - type: object
+                  required: [inviteCode]
+                  properties:
+                    inviteCode: {type: string, minLength: 1, maxLength: 128}
+      responses:
+        '201': {$ref: '#/components/responses/Tokens'}
+        '400': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
+  /auth/login:
+    post:
+      summary: Sign in and open a session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Login'}
+      responses:
+        '200': {$ref: '#/components/responses/Tokens'}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
+  /auth/token/refresh:
+    post:
+      summary: Rotate a refresh token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refreshToken]
+              properties:
+                refreshToken: {type: string, minLength: 1, maxLength: 128}
+      responses:
+        '200': {$ref: '#/components/responses/Tokens'}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
+  /auth/logout:
+    post:
+      summary: Revoke the current session family
+      security: [{bearer: []}]
+      responses:
+        '200':
+          description: Current session revoked
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Success'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [revoked]
+                        properties:
+                          revoked: {const: true}
+        '401': {$ref: '#/components/responses/Error'}
+  /users/me:
+    get:
+      summary: Read the profile belonging to the authenticated account
+      security: [{bearer: []}]
+      responses:
+        '200':
+          description: Authenticated profile
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Success'
+                  - type: object
+                    properties:
+                      data: {$ref: '#/components/schemas/User'}
+        '401': {$ref: '#/components/responses/Error'}
+components:
+  securitySchemes:
+    bearer: {type: http, scheme: bearer, bearerFormat: JWT}
+  schemas:
+    Login:
+      type: object
+      required: [username, password]
+      properties:
+        username: {type: string, minLength: 1, maxLength: 80}
+        password:
+          type: string
+          minLength: 1
+          maxLength: 72
+          format: password
+          description: At most 72 UTF-8 bytes. Registration requires a password of at least 10 characters.
+    User:
+      type: object
+      required: [id, username, displayName]
+      properties:
+        id: {type: string}
+        username: {type: string}
+        displayName: {type: string}
+    Success:
+      type: object
+      required: [code, message, requestId, data]
+      properties:
+        code: {const: 0}
+        message: {type: string}
+        requestId: {type: string, format: uuid}
+  responses:
+    Tokens:
+      description: Authentication succeeded
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Success'
+              - type: object
+                properties:
+                  data:
+                    type: object
+                    required: [accessToken, refreshToken, user]
+                    properties:
+                      accessToken: {type: string}
+                      refreshToken: {type: string}
+                      user: {$ref: '#/components/schemas/User'}
+    Error:
+      description: Request failed
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [code, message, requestId, data]
+            properties:
+              code: {type: integer}
+              message: {type: string}
+              requestId: {type: string, format: uuid}
+              data: {type: 'null'}
