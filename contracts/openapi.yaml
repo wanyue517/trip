@@ -5,6 +5,30 @@ info:
 servers:
   - url: http://127.0.0.1:8080
 paths:
+  /api/v1/status:
+    get:
+      summary: Report foundation database connectivity and the installed schema version
+      responses:
+        '200':
+          description: Foundation service is available
+          headers:
+            X-Request-Id:
+              schema: { type: string, format: uuid }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, message, requestId, data]
+                properties:
+                  code: { const: 0 }
+                  message: { const: ok }
+                  requestId: { type: string, format: uuid }
+                  data:
+                    type: object
+                    required: [database, schemaVersion]
+                    properties:
+                      database: { const: UP }
+                      schemaVersion: { type: string }
   /api/v1/poc/status:
     get:
       summary: Verify the database migration and mapper
@@ -49,3 +73,16 @@ paths:
       responses:
         '401':
           description: Authentication required
+          headers:
+            X-Request-Id:
+              schema: { type: string, format: uuid }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, message, requestId, data]
+                properties:
+                  code: { const: 401 }
+                  message: { const: Unauthorized }
+                  requestId: { type: string, format: uuid }
+                  data: { type: 'null' }

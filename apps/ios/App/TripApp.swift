@@ -1,9 +1,25 @@
+import SwiftData
 import SwiftUI
 
 @main
 struct TripApp: App {
+    private let localStore = try? TripLocalStore.open()
+
     var body: some Scene {
-        WindowGroup { RouteProbeView() }
+        WindowGroup {
+            if let localStore {
+                RouteProbeView().modelContainer(localStore)
+            } else {
+                RouteProbeView()
+                    .safeAreaInset(edge: .top) {
+                        Text("本地存储暂时不可用，请重新打开应用。")
+                            .font(.footnote)
+                            .padding(8)
+                            .frame(maxWidth: .infinity)
+                            .background(.thinMaterial)
+                    }
+            }
+        }
     }
 }
 
@@ -26,6 +42,9 @@ private struct RouteProbeView: View {
                     }
                     NavigationLink("高德地图验证") {
                         MapProbeView()
+                    }
+                    NavigationLink("接口验证") {
+                        FoundationProbeView()
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

@@ -60,6 +60,7 @@
                 IPHONEOS_DEPLOYMENT_TARGET = 17.0;
                 SDKROOT = iphoneos;
                 SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+                SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
                 SWIFT_VERSION = 6.0;
                 SWIFT_OPTIMIZATION_LEVEL = "-Onone";
                 TARGETED_DEVICE_FAMILY = "1,2";

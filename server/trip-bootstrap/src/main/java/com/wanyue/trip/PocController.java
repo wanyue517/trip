@@ -2,7 +2,8 @@ package com.wanyue.trip;
 
 import java.io.IOException;
 import java.util.List;
-import java.util.UUID;
+import com.wanyue.trip.common.R;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -28,11 +29,9 @@ class PocController {
     }
 
     @GetMapping("/status")
-    ResponseEntity<Envelope> status() {
+    ResponseEntity<R<Status>> status(HttpServletRequest request) {
         probes.verifyDatabase();
-        String requestId = UUID.randomUUID().toString();
-        return ResponseEntity.ok().header("X-Request-Id", requestId)
-            .body(new Envelope(0, "ok", requestId, new Status("UP")));
+        return ResponseEntity.ok(R.success(RequestIdFilter.requestId(request), new Status("UP")));
     }
 
     @GetMapping(value = "/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
@@ -57,7 +56,6 @@ class PocController {
         return new Status("UP");
     }
 
-    record Envelope(int code, String message, String requestId, Status data) {}
     record Status(String database) {}
     record Progress(int seq, String type, String message) {}
 }

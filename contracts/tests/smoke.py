@@ -40,7 +40,8 @@ def main():
     wait_for_readiness()
     _, health = get("/actuator/health")
     assert json.loads(health)["status"] == "UP"
-    headers, body = get("/api/v1/poc/status")
+    is_poc = os.environ.get("SPRING_PROFILES_ACTIVE", "poc") == "poc"
+    headers, body = get("/api/v1/poc/status" if is_poc else "/api/v1/status")
     payload = json.loads(body)
     assert payload["code"] == 0 and payload["data"]["database"] == "UP"
     assert payload["requestId"] == headers["X-Request-Id"]
@@ -49,15 +50,22 @@ def main():
         get("/api/v1/poc/protected")
     except HTTPError as error:
         assert error.code == 401
+        denied = json.loads(error.read())
+        assert denied["code"] == 401
+        assert denied["requestId"] == error.headers["X-Request-Id"]
+        assert denied["data"] is None
     else:
         raise AssertionError("The protected endpoint accepted an anonymous request")
 
-    lines = replay(1)
-    assert [line for line in lines if line.startswith("id:")] == ["id:2", "id:3"]
-    events = [json.loads(line[5:]) for line in lines if line.startswith("data:")]
-    assert [event["seq"] for event in events] == [2, 3]
-    assert events[0]["message"] == "正在核实交通"
-    assert not replay(3)
+    if is_poc:
+        lines = replay(1)
+        assert [line for line in lines if line.startswith("id:")] == ["id:2", "id:3"]
+        events = [json.loads(line[5:]) for line in lines if line.startswith("data:")]
+        assert [event["seq"] for event in events] == [2, 3]
+        assert events[0]["message"] == "正在核实交通"
+        assert not replay(3)
+    else:
+        assert int(payload["data"]["schemaVersion"]) == 3
     print("Packaged application smoke passed")
 
 

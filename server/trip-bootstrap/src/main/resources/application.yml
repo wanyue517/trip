@@ -7,9 +7,12 @@ spring:
     url: ${DB_URL}
     username: ${DB_USER}
     password: ${DB_PASSWORD}
+    hikari:
+      connection-init-sql: "SET time_zone = '+00:00'"
   flyway:
     enabled: true
-    locations: classpath:db/poc
+    locations: classpath:db/migration
+    clean-disabled: true
 server:
   address: 127.0.0.1
   shutdown: graceful
@@ -33,6 +36,8 @@ spring:
   config:
     activate:
       on-profile: poc
+  flyway:
+    locations: classpath:db/poc
 springdoc:
   api-docs:
     enabled: true

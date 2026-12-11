@@ -12,6 +12,7 @@
   <version>0.0.1-poc</version>
   <packaging>pom</packaging>
   <modules>
+    <module>trip-common</module>
     <module>trip-bootstrap</module>
   </modules>
   <properties>
