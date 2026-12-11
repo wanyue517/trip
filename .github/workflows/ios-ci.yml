@@ -88,3 +88,16 @@ jobs:
           name: TripApp-xcresult
           path: ${{ runner.temp }}/TripApp.xcresult
           if-no-files-found: ignore
+      - name: Extract UI screenshots
+        if: success()
+        run: |
+          xcrun xcresulttool export attachments \
+            --path "${{ runner.temp }}/TripApp.xcresult" \
+            --output-path "${{ runner.temp }}/TripAppScreenshots"
+      - name: Upload UI screenshots
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: TripApp-UI-screenshots
+          path: ${{ runner.temp }}/TripAppScreenshots
+          if-no-files-found: error

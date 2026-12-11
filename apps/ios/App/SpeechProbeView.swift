@@ -3,6 +3,8 @@ import Speech
 import SwiftUI
 
 struct SpeechProbeView: View {
+    var onUseDraft: ((String) -> Void)? = nil
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @State private var probe = SpeechProbe()
 
@@ -36,8 +38,15 @@ struct SpeechProbeView: View {
                     Text(message)
                 }
             }
+            if let onUseDraft {
+                AppButton(title: "使用这段文字", disabled: probe.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
+                    onUseDraft(probe.draft)
+                    dismiss()
+                }
+            }
         }
         .navigationTitle("录音与转写")
+        .toolbar(.visible, for: .navigationBar)
         .onDisappear { probe.cancel() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { probe.cancel() }
