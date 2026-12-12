@@ -254,16 +254,17 @@ struct RouteComparisonView: View {
 
     private func metricRow(_ title: String, options: [RouteComparisonReport.Option],
                            value: (RouteComparisonReport.Option) -> String) -> some View {
-        VStack(alignment: .leading, spacing: TripTheme.Space.small) {
+        let cells = options.map { (mode: $0.mode.title, text: value($0)) }
+        return VStack(alignment: .leading, spacing: TripTheme.Space.small) {
             AppText(title, role: .caption, color: TripTheme.Palette.secondaryText)
             let layout = typeSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: TripTheme.Space.small))
                 : AnyLayout(HStackLayout(alignment: .top, spacing: TripTheme.Space.small))
             layout {
-                ForEach(Array(options.enumerated()), id: \.offset) { entry in
+                ForEach(Array(cells.enumerated()), id: \.offset) { entry in
                     VStack(alignment: .leading, spacing: TripTheme.Space.xs) {
-                        AppText(entry.element.mode.title, role: .caption, color: TripTheme.Palette.secondaryText)
-                        AppText(value(entry.element), role: .card)
+                        AppText(entry.element.mode, role: .caption, color: TripTheme.Palette.secondaryText)
+                        AppText(entry.element.text, role: .card)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
