@@ -1,17 +1,20 @@
 import SwiftUI
+import SwiftData
 
 struct TripShell: View {
     @State private var tab: TripTab = .home
-    @State private var draft = ""
+    let localStore: ModelContainer?
     @State private var account = AccountSession.makeDefault()
 
     var body: some View {
         TabView(selection: $tab) {
             NavigationStack {
-                HomeView(draft: $draft, showFootprints: { tab = .footprints })
+                HomeView(ownerID: draftOwner, localStore: localStore, session: account,
+                         showFootprints: { tab = .footprints })
                     .toolbar(.hidden, for: .navigationBar)
                     .safeAreaInset(edge: .bottom, spacing: 0) { AppTabBar(selection: $tab) }
             }
+            .id(draftOwner)
             .tag(TripTab.home)
 
             NavigationStack {
@@ -64,6 +67,10 @@ struct TripShell: View {
         .tabViewStyle(.page(indexDisplayMode: .never))
         .tint(TripTheme.Palette.action)
         .task { await account.restore() }
+    }
+
+    private var draftOwner: String {
+        account.user.map { "account:" + account.serviceAddress + "#" + $0.id } ?? "guest"
     }
 }
 

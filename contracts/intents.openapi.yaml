@@ -1,0 +1,128 @@
+openapi: 3.1.0
+info:
+  title: Trip Intent Review API
+  version: 0.0.1-poc
+servers:
+  - url: /api/v1
+security:
+  - bearer: []
+paths:
+  /ai/conversations/{id}/intent:
+    parameters: [{$ref: '#/components/parameters/ID'}]
+    get:
+      summary: Read the latest intent for an owned, active conversation
+      responses:
+        '200':
+          description: Current snapshot, or a null intent before the first draft
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - properties:
+                      data:
+                        type: object
+                        required: [intent]
+                        properties:
+                          intent:
+                            oneOf:
+                              - $ref: '#/components/schemas/Snapshot'
+                              - type: 'null'
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+  /ai/intents/parse:
+    post:
+      summary: Prepare an intent draft using the model or manual entry
+      description: MODEL sends up to the four latest user messages and the latest confirmed intent to the configured model. MANUAL prepares editable fields without contacting the model.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [conversationId, timeZone, mode]
+              properties:
+                conversationId: {$ref: '#/components/schemas/DBID'}
+                messageId:
+                  allOf:
+                    - $ref: '#/components/schemas/DBID'
+                  description: Latest user message to use as the source. Defaults to the latest message.
+                baseIntentVersion: {type: integer, minimum: 0}
+                timeZone: {type: string, maxLength: 64, example: Asia/Shanghai}
+                mode: {type: string, enum: [MODEL, MANUAL]}
+      responses:
+        '200': {$ref: '#/components/responses/Snapshot'}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '502': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+        '504': {$ref: '#/components/responses/Error'}
+  /ai/intents/{id}:
+    parameters: [{$ref: '#/components/parameters/ID'}]
+    patch:
+      summary: Confirm or correct the current intent by saving a new snapshot
+      description: Origin and destination are required. Provide both local dates or a duration of 1 to 365 days. Explicitly excluded destinations and must-visit places cause validation to fail. The source message must still be current.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: 'schemas/travel-intent.schema.json'}
+      responses:
+        '200': {$ref: '#/components/responses/Snapshot'}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+components:
+  securitySchemes:
+    bearer: {type: http, scheme: bearer, bearerFormat: JWT}
+  parameters:
+    ID:
+      name: id
+      in: path
+      required: true
+      schema: {$ref: '#/components/schemas/DBID'}
+  schemas:
+    DBID: {type: string, pattern: '^[1-9][0-9]{0,18}$'}
+    Envelope:
+      type: object
+      required: [code, message, requestId, data]
+      properties:
+        code: {type: integer}
+        message: {type: string}
+        requestId: {type: string, format: uuid}
+    Snapshot:
+      type: object
+      required: [id, conversationId, version, status, sourceMessageId, timeZone, details]
+      properties:
+        id: {$ref: '#/components/schemas/DBID'}
+        conversationId: {$ref: '#/components/schemas/DBID'}
+        version: {type: integer, minimum: 1}
+        status: {type: string, enum: [DRAFT, CONFIRMED]}
+        sourceMessageId:
+          oneOf:
+            - $ref: '#/components/schemas/DBID'
+            - type: 'null'
+        timeZone: {type: string}
+        details: {$ref: 'schemas/travel-intent.schema.json'}
+  responses:
+    Snapshot:
+      description: Latest saved intent snapshot
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Envelope'
+              - properties:
+                  data: {$ref: '#/components/schemas/Snapshot'}
+    Error:
+      description: Request failed
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Envelope'
+              - properties:
+                  data: {type: 'null'}

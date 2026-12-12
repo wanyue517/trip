@@ -23,7 +23,7 @@ final class RouteProbeTests: XCTestCase {
 
         openDiagnostics(app)
         app.buttons["录音与转写"].tap()
-        let draft = app.textViews["speech-probe-draft"]
+        let draft = app.textViews["speech-input-draft"]
         XCTAssertTrue(draft.waitForExistence(timeout: 5))
         draft.tap()
         for character in "Chengdu" {
@@ -56,7 +56,7 @@ final class RouteProbeTests: XCTestCase {
         app.buttons["检查连接"].tap()
         let version = app.staticTexts["foundation-schema-version"]
         XCTAssertTrue(version.waitForExistence(timeout: 5))
-        XCTAssertEqual(version.label, "数据库版本 004")
+        XCTAssertEqual(version.label, "数据库版本 008")
     }
 
     @MainActor

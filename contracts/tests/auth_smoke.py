@@ -1,20 +1,25 @@
 """Test the opt-in auth profile against a fresh database seeded with auth-fixtures.sql."""
 import json
+import os
 from concurrent.futures import ThreadPoolExecutor
+from time import monotonic, sleep
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
+from uuid import uuid4
 
 from smoke import BASE_URL
 
 PASSWORD = "Synthetic-password-42"
 
 
-def call(method, path, payload=None, token=None, expected=200):
+def call(method, path, payload=None, token=None, expected=200, request_key=None):
     headers = {"Accept": "application/json"}
     if payload is not None:
         headers["Content-Type"] = "application/json"
     if token is not None:
         headers["Authorization"] = f"Bearer {token}"
+    if request_key is not None:
+        headers["Idempotency-Key"] = request_key
     body = None if payload is None else json.dumps(payload).encode()
     request = Request(BASE_URL + "/api/v1" + path, data=body, headers=headers, method=method)
 
@@ -78,6 +83,199 @@ def verify_preferences(first, other):
     print("Travel preference defaults, validation, partial updates, clearing and account isolation passed")
 
 
+def verify_conversation_history(other):
+    path = "/ai/conversations"
+    session = call("POST", "/auth/login", {"username": "history-traveler", "password": PASSWORD})
+    token = session["accessToken"]
+    other_token = other["accessToken"]
+    call("GET", path, expected=401)
+    call("GET", f"{path}/102/messages", expected=401)
+    call("GET", f"{path}?limit=51", token=token, expected=400)
+    call("GET", f"{path}?cursor=0", token=token, expected=400)
+    assert call("GET", path, token=other_token) == {"list": [], "nextCursor": None}
+
+    first_page = call("GET", f"{path}?limit=1", token=token)
+    assert [entry["id"] for entry in first_page["list"]] == ["102"]
+    assert first_page["nextCursor"] == "101"
+    second_page = call("GET", f"{path}?limit=1&cursor={first_page['nextCursor']}", token=token)
+    assert [entry["id"] for entry in second_page["list"]] == ["101"]
+    assert second_page["nextCursor"] is None
+    assert call("GET", f"{path}/102", token=token) == first_page["list"][0]
+    assert call("GET", f"{path}/101/messages", token=token) == {"list": [], "nextCursor": None}
+
+    messages = call("GET", f"{path}/102/messages?limit=2", token=token)
+    assert [entry["id"] for entry in messages["list"]] == ["203", "202"]
+    assert messages["list"][1]["role"] == "assistant"
+    older = call("GET", f"{path}/102/messages?cursor={messages['nextCursor']}", token=token)
+    assert [entry["id"] for entry in older["list"]] == ["201"]
+    assert older["nextCursor"] is None
+    for conversation, credentials in (("102", other_token), ("103", token), ("999", token)):
+        call("GET", f"{path}/{conversation}", token=credentials, expected=404)
+        call("GET", f"{path}/{conversation}/messages", token=credentials, expected=404)
+    print("Conversation and message pagination, archival and account isolation passed")
+
+
+def verify_conversation_writes(first, other):
+    path = "/ai/conversations"
+    token, other_token = first["accessToken"], other["accessToken"]
+    request_key = str(uuid4())
+    draft = {"title": "周末去乐山", "firstMessage": "从成都出发。"}
+    call("POST", path, draft, request_key=request_key, expected=401)
+    call("POST", path, draft, token=token, expected=400)
+
+    def create_draft(_):
+        return call("POST", path, draft, token=token, request_key=request_key, expected=201)
+
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        created, replay = workers.map(create_draft, range(2))
+    assert created["id"] == replay["id"]
+    call("POST", path, {**draft, "firstMessage": "改去大理。"}, token=token, request_key=request_key, expected=409)
+    assert [item["id"] for item in call("GET", path, token=token)["list"]] == [created["id"]]
+    messages_path = f"{path}/{created['id']}/messages"
+    initial = call("GET", messages_path, token=token)["list"]
+    assert [(item["role"], item["content"]) for item in initial] == [("user", draft["firstMessage"])]
+
+    message = {"clientMessageId": str(uuid4()), "content": "一共两位旅客。"}
+    call("POST", messages_path, message, token=other_token, expected=404)
+    call("POST", messages_path, {**message, "content": " "}, token=token, expected=400)
+
+    def send_message(_):
+        return call("POST", messages_path, message, token=token, expected=201)
+
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        sent, repeated = workers.map(send_message, range(2))
+    assert sent == repeated
+    call("POST", messages_path, {**message, "content": "一共三位旅客。"}, token=token, expected=409)
+    assert [item["id"] for item in call("GET", messages_path, token=token)["list"]] == [sent["id"], initial[0]["id"]]
+    print("Conversation creation, first-message atomicity, concurrent replay, conflict and ownership checks passed")
+    return created["id"], sent["id"]
+
+
+def verify_intent_snapshots(first, other, conversation_id, message_id):
+    current_path = f"/ai/conversations/{conversation_id}/intent"
+    parse_path = "/ai/intents/parse"
+    token, other_token = first["accessToken"], other["accessToken"]
+    parse = {"conversationId": conversation_id, "messageId": message_id, "baseIntentVersion": 0,
+             "timeZone": "Asia/Shanghai", "mode": "MANUAL"}
+    assert call("GET", current_path, token=token) == {"intent": None}
+    call("POST", parse_path, parse, expected=401)
+    call("POST", parse_path, parse, token=other_token, expected=404)
+    call("POST", parse_path, {**parse, "timeZone": "Not/AZone"}, token=token, expected=400)
+    draft = call("POST", parse_path, parse, token=token)
+    assert draft["status"] == "DRAFT" and draft["version"] == 1 and draft["sourceMessageId"] == message_id
+    call("POST", parse_path, parse, token=token, expected=409)
+    confirm_path = f"/ai/intents/{draft['id']}"
+    fields = {"origin": "成都", "destination": "乐山", "startDate": None, "endDate": None, "days": 2,
+              "mustVisit": ["乐山大佛"], "excluded": ["峨眉山"]}
+    call("PATCH", confirm_path, fields, token=other_token, expected=404)
+    for invalid in ({"origin": None}, {"excluded": ["乐山大佛"]},
+                    {"startDate": "2027-02-03", "endDate": "2027-02-02"},
+                    {"startDate": "2027-02-03", "endDate": "2027-02-05"}):
+        call("PATCH", confirm_path, {**fields, **invalid}, token=token, expected=400)
+    confirmed = call("PATCH", confirm_path, fields, token=token)
+    assert confirmed["version"] == 2 and confirmed["status"] == "CONFIRMED" and confirmed["details"] == fields
+    assert call("PATCH", confirm_path, fields, token=token) == confirmed
+    assert call("GET", current_path, token=token) == {"intent": confirmed}
+    call("GET", current_path, token=other_token, expected=404)
+    newer = call("POST", f"/ai/conversations/{conversation_id}/messages", {
+        "clientMessageId": str(uuid4()), "content": "改为三天。",
+    }, token=token, expected=201)
+    call("PATCH", f"/ai/intents/{confirmed['id']}", fields, token=token, expected=409)
+    updated = call("POST", parse_path, {**parse, "messageId": newer["id"], "baseIntentVersion": 2}, token=token)
+    assert updated["status"] == "DRAFT" and updated["version"] == 3 and updated["details"] == fields
+    print("Intent ownership, validation, versioning, confirmation replay and stale-message protection passed")
+    return updated["id"], call("PATCH", f"/ai/intents/{updated['id']}", {**fields, "days": 3}, token=token)["id"]
+
+
+def job_events(path, token, cursor):
+    request = Request(BASE_URL + "/api/v1" + path, headers={
+        "Accept": "text/event-stream", "Authorization": f"Bearer {token}", "Last-Event-ID": str(cursor),
+    })
+    events, record = [], {}
+    with urlopen(request, timeout=10) as response:
+        assert response.headers.get_content_type() == "text/event-stream"
+        for raw in response:
+            line = raw.decode().rstrip("\r\n")
+            if not line:
+                if record:
+                    events.append((int(record["id"]), record["event"], json.loads(record["data"])))
+                    record = {}
+            elif not line.startswith(":"):
+                key, _, value = line.partition(":")
+                record[key] = value.lstrip()
+    return events
+
+
+def verify_planning_jobs(first, other, draft_id, confirmed_id):
+    path = "/planning/jobs"
+    token, other_token = first["accessToken"], other["accessToken"]
+    request_key = str(uuid4())
+    payload = {"kind": "PREPARE", "intentId": confirmed_id}
+    call("POST", path, {**payload, "intentId": draft_id}, token=token, request_key=request_key, expected=409)
+    call("POST", path, payload, token=other_token, request_key=request_key, expected=404)
+    created = call("POST", path, payload, token=token, request_key=request_key, expected=202)
+    assert created["state"] == "QUEUED" and created["lastSeq"] == 1
+    repeated = call("POST", path, payload, token=token, request_key=request_key, expected=202)
+    assert repeated["id"] == created["id"]
+    call("POST", path, {**payload, "intentId": draft_id}, token=token, request_key=request_key, expected=409)
+    job_path = f"{path}/{created['id']}"
+    call("GET", job_path, token=other_token, expected=404)
+    call("POST", f"{job_path}/cancel", token=other_token, expected=404)
+
+    deadline = monotonic() + 8
+    while True:
+        status = call("GET", job_path, token=token)
+        if status["state"] not in {"QUEUED", "RUNNING"}:
+            break
+        assert monotonic() < deadline, "the worker did not finish preparing the intent"
+        sleep(0.2)
+    assert status["state"] == "SUCCEEDED" and status["stage"] == "INPUT_READY" and status["candidateIds"] == []
+    assert call("GET", f"{path}?intentId={confirmed_id}", token=token) == {"job": status}
+    assert call("GET", f"{path}?intentId={confirmed_id}", token=other_token) == {"job": None}
+    for credentials, cursor, code in ((other_token, 0, 404), (token, status["lastSeq"] + 1, 400)):
+        try:
+            job_events(f"{job_path}/events", credentials, cursor)
+        except HTTPError as error:
+            assert error.code == code
+            error.close()
+        else:
+            raise AssertionError(f"Event stream unexpectedly accepted a request expected to return {code}")
+    all_events = job_events(f"{job_path}/events", token, 0)
+    assert [name for _, name, _ in all_events] == ["queued", "progress", "completed"]
+    assert [seq for seq, _, _ in all_events] == list(range(1, status["lastSeq"] + 1))
+    assert job_events(f"{job_path}/events", token, 1) == all_events[1:]
+    assert call("POST", f"{job_path}/cancel", token=token) == status
+
+    retry = call("POST", path, payload, token=token, request_key=str(uuid4()), expected=202)
+    retry_path = f"{path}/{retry['id']}"
+    canceled = call("POST", f"{retry_path}/cancel", token=token)
+    assert canceled["state"] in {"CANCELED", "SUCCEEDED"}
+    assert call("POST", f"{retry_path}/cancel", token=token) == canceled
+    terminal = job_events(f"{retry_path}/events", token, canceled["lastSeq"] - 1)
+    assert terminal == [(canceled["lastSeq"], "canceled" if canceled["state"] == "CANCELED" else "completed", canceled)]
+    print("Planning job ownership, idempotency, worker execution, terminal cancellation and SSE replay passed")
+
+    if not os.environ.get("AMAP_WEB_KEY", "").strip():
+        payload = {"kind": "BASELINE_DRIVING", "intentId": confirmed_id}
+        baseline = call("POST", path, payload, token=token, request_key=str(uuid4()), expected=202)
+        baseline_path = f"{path}/{baseline['id']}"
+        deadline = monotonic() + 8
+        while baseline["state"] in {"QUEUED", "RUNNING"}:
+            assert monotonic() < deadline, "the worker did not save the baseline"
+            sleep(0.2)
+            baseline = call("GET", baseline_path, token=token)
+        assert baseline["state"] == "PARTIAL" and baseline["stage"] == "BASELINE_PARTIAL"
+        assert call("GET", f"{path}?intentId={confirmed_id}&kind=BASELINE_DRIVING", token=token) == {"job": baseline}
+        call("GET", f"{baseline_path}/plans", token=other_token, expected=404)
+        candidates = call("GET", f"{baseline_path}/plans", token=token)["list"]
+        assert [item["id"] for item in candidates] == baseline["candidateIds"]
+        route = candidates[0]["route"]
+        assert [stop["name"] for stop in route["stops"]] == ["成都", "乐山大佛", "乐山"]
+        assert route["mode"] == "DRIVING" and route["unknownLegCount"] == 2
+        assert route["doorToDoorSeconds"] is None and route["totalPriceCny"] is None
+        print("Baseline worker persistence, fixed stop order and unknown estimates passed")
+
+
 def main():
     call("GET", "/users/me", expected=401)
     call("POST", "/auth/register", {
@@ -90,6 +288,14 @@ def main():
     assert isinstance(user["id"], str) and user["id"] != other["user"]["id"]
     assert call("GET", "/users/me", token=first["accessToken"]) == user
     verify_preferences(first, other)
+    verify_conversation_history(other)
+    conversation_id, message_id = verify_conversation_writes(first, other)
+    draft_id, confirmed_id = verify_intent_snapshots(first, other, conversation_id, message_id)
+    references = f"/planning/intents/{confirmed_id}/references"
+    call("GET", references, expected=401)
+    call("GET", references, token=other["accessToken"], expected=404)
+    call("GET", f"/planning/intents/{draft_id}/references", token=first["accessToken"], expected=409)
+    verify_planning_jobs(first, other, draft_id, confirmed_id)
     call("POST", "/auth/login", {"username": user["username"], "password": "invalid"}, expected=401)
     login = call("POST", "/auth/login", {"username": user["username"].upper(), "password": PASSWORD})
     assert login["user"] == user

@@ -48,9 +48,14 @@ struct AccountView: View {
         AppCard(padding: TripTheme.Space.gutter) {
             VStack(alignment: .leading, spacing: TripTheme.Space.standard) {
                 AppSegmented(options: Mode.allCases, title: { $0.rawValue }, selection: $mode)
-                AppInput(title: "服务地址", placeholder: "https://", value: $address, keyboard: .URL)
+                AppInput(title: "服务地址", placeholder: ServiceEndpoint.defaultAddress, value: $address, keyboard: .URL)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
+                if let url = URL(string: address.trimmingCharacters(in: .whitespacesAndNewlines)),
+                   ServiceEndpoint.isDefaultHTTP(url) {
+                    AppText("此测试地址使用 HTTP，登录信息未加密。请使用测试账号。", role: .caption,
+                            color: TripTheme.Palette.secondaryText)
+                }
                 AppInput(title: "账号名", placeholder: "输入账号名", value: $username)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()

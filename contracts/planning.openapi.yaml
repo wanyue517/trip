@@ -1,0 +1,256 @@
+openapi: 3.1.0
+info:
+  title: Trip Planning Jobs API
+  version: 0.0.1-poc
+servers:
+  - url: /api/v1
+security:
+  - bearer: []
+paths:
+  /planning/jobs:
+    get:
+      summary: Read the newest job of the requested kind for an intent owned by the current user
+      parameters:
+        - name: intentId
+          in: query
+          required: true
+          schema: {$ref: '#/components/schemas/ID'}
+        - name: kind
+          in: query
+          schema:
+            allOf: [{$ref: '#/components/schemas/Kind'}]
+            default: PREPARE
+      responses:
+        '200':
+          description: Latest job or a null job
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - properties:
+                      data:
+                        type: object
+                        required: [job]
+                        properties:
+                          job:
+                            oneOf:
+                              - $ref: '#/components/schemas/Job'
+                              - type: 'null'
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+    post:
+      summary: Queue validation or a fixed-order baseline for the current confirmed intent
+      description: An identical key for the same account, kind, and intent returns the existing job. A different intent under that key and kind returns 409. Baseline jobs accept at most ten required stops.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: {type: string, pattern: '^[A-Za-z0-9._:-]{1,128}$'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, intentId]
+              properties:
+                kind: {$ref: '#/components/schemas/Kind'}
+                intentId: {$ref: '#/components/schemas/ID'}
+      responses:
+        '202': {$ref: '#/components/responses/Job'}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
+  /planning/jobs/{id}:
+    parameters: [{$ref: '#/components/parameters/JobID'}]
+    get:
+      summary: Read a job owned by the authenticated user
+      responses:
+        '200': {$ref: '#/components/responses/Job'}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+  /planning/jobs/{id}/cancel:
+    parameters: [{$ref: '#/components/parameters/JobID'}]
+    post:
+      summary: Cancel a job or return its existing terminal state
+      responses:
+        '200': {$ref: '#/components/responses/Job'}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+  /planning/jobs/{id}/events:
+    parameters: [{$ref: '#/components/parameters/JobID'}]
+    get:
+      summary: Replay and follow a job's server-sent events
+      description: Events use monotonically increasing IDs and queued, progress, completed, error or canceled types. The data in each event is a Job snapshot. Last-Event-ID overrides afterSeq.
+      parameters:
+        - name: Last-Event-ID
+          in: header
+          schema: {type: integer, minimum: 0}
+        - name: afterSeq
+          in: query
+          schema: {type: integer, minimum: 0, default: 0}
+      responses:
+        '200':
+          description: An event stream with JSON job snapshots and heartbeat comments
+          content:
+            text/event-stream:
+              schema: {type: string}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
+  /planning/jobs/{id}/plans:
+    parameters: [{$ref: '#/components/parameters/JobID'}]
+    get:
+      summary: Read the saved baseline result for an owned job
+      responses:
+        '200':
+          description: Saved baseline route, or an empty list before a route is stored
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - properties:
+                      data:
+                        type: object
+                        required: [list]
+                        properties:
+                          list:
+                            type: array
+                            items:
+                              type: object
+                              required: [id, route]
+                              properties:
+                                id: {$ref: '#/components/schemas/ID'}
+                                route: {$ref: '#/components/schemas/BaselineRoute'}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+components:
+  securitySchemes:
+    bearer: {type: http, scheme: bearer, bearerFormat: JWT}
+  parameters:
+    JobID:
+      name: id
+      in: path
+      required: true
+      schema: {$ref: '#/components/schemas/ID'}
+  schemas:
+    ID: {type: string, pattern: '^[1-9][0-9]{0,18}$'}
+    Kind: {type: string, enum: [PREPARE, BASELINE_DRIVING, BASELINE_RAIL]}
+    Envelope:
+      type: object
+      required: [code, message, requestId, data]
+      properties:
+        code: {type: integer}
+        message: {type: string}
+        requestId: {type: string, format: uuid}
+    Job:
+      type: object
+      required: [id, intentId, kind, state, stage, lastSeq, candidateIds]
+      properties:
+        id: {$ref: '#/components/schemas/ID'}
+        intentId: {$ref: '#/components/schemas/ID'}
+        kind: {$ref: '#/components/schemas/Kind'}
+        state: {type: string, enum: [QUEUED, RUNNING, SUCCEEDED, PARTIAL, FAILED, CANCELED]}
+        stage: {type: string, enum: [WAITING, CHECKING_INTENT, INPUT_READY, BUILDING_BASELINE, BASELINE_READY, BASELINE_PARTIAL, VALIDATION_FAILED, LEASE_EXHAUSTED, STOPPED]}
+        lastSeq: {type: integer, minimum: 1}
+        candidateIds:
+          type: array
+          items: {$ref: '#/components/schemas/ID'}
+    BaselineRoute:
+      type: object
+      required: [mode, stops, legs, knownTravelSeconds, doorToDoorSeconds, unknownLegCount, totalPriceCny]
+      properties:
+        mode: {enum: [DRIVING, RAIL]}
+        stops:
+          type: array
+          items:
+            type: object
+            required: [order, name, resolution, excluded, place]
+            properties:
+              order: {type: integer, minimum: 0}
+              name: {type: string}
+              resolution: {enum: [RESOLVED, NEEDS_CONFIRMATION, NOT_FOUND, PROVIDER_UNAVAILABLE, PROVIDER_NOT_CONFIGURED]}
+              excluded: {type: boolean}
+              place:
+                oneOf:
+                  - $ref: 'references.openapi.yaml#/components/schemas/Place'
+                  - type: 'null'
+        legs:
+          type: array
+          items:
+            type: object
+            required: [from, to, status, reference, accessSeconds, egressSeconds, boardingSeconds, doorToDoorSeconds]
+            properties:
+              from: {type: integer, minimum: 0}
+              to: {type: integer, minimum: 1}
+              status: {enum: [ESTIMATED, SAME_LOCATION, PLACE_UNRESOLVED, EXCLUDED_STOP, DURATION_UNVERIFIED]}
+              reference:
+                oneOf:
+                  - $ref: 'references.openapi.yaml#/components/schemas/Transport'
+                  - type: 'null'
+              accessSeconds: {$ref: '#/components/schemas/OptionalSeconds'}
+              egressSeconds: {$ref: '#/components/schemas/OptionalSeconds'}
+              boardingSeconds: {$ref: '#/components/schemas/OptionalSeconds'}
+              doorToDoorSeconds: {$ref: '#/components/schemas/OptionalSeconds'}
+        knownTravelSeconds: {$ref: '#/components/schemas/OptionalSeconds'}
+        doorToDoorSeconds: {$ref: '#/components/schemas/OptionalSeconds'}
+        unknownLegCount: {type: integer, minimum: 0}
+        totalPriceCny: {type: 'null'}
+        transportBudget:
+          oneOf:
+            - $ref: '#/components/schemas/BudgetSummary'
+            - type: 'null'
+    BudgetSummary:
+      type: object
+      required: [currency, knownSubtotal, total, missing, estimated, groupLimit, assessment]
+      properties:
+        currency: {const: CNY}
+        knownSubtotal: {$ref: '#/components/schemas/OptionalMoneyRange'}
+        total: {$ref: '#/components/schemas/OptionalMoneyRange'}
+        missing:
+          type: array
+          items:
+            type: object
+            required: [category, basis, priceMissing, quantityMissing]
+            properties:
+              category: {enum: [TRANSPORT, LODGING, FOOD, TICKETS, LOCAL_TRANSPORT]}
+              basis: {enum: [PER_TRAVELER, PER_VEHICLE, PER_ROOM_NIGHT, PER_GROUP]}
+              priceMissing: {type: boolean}
+              quantityMissing: {type: boolean}
+        estimated: {type: boolean}
+        groupLimit: {type: [number, 'null'], minimum: 0}
+        assessment: {enum: [NO_LIMIT, WITHIN_LIMIT, ESTIMATED_WITHIN_LIMIT, EXCEEDS_LIMIT, NEEDS_VERIFICATION]}
+    OptionalMoneyRange:
+      oneOf:
+        - type: 'null'
+        - type: object
+          required: [min, max]
+          properties:
+            min: {type: number, minimum: 0}
+            max: {type: number, minimum: 0}
+    OptionalSeconds: {type: [integer, 'null'], minimum: 0}
+  responses:
+    Job:
+      description: Current state of the job
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Envelope'
+              - properties:
+                  data: {$ref: '#/components/schemas/Job'}
+    Error:
+      description: Request failed
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Envelope'
+              - properties:
+                  data: {type: 'null'}

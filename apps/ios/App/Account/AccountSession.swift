@@ -16,7 +16,7 @@ final class AccountSession {
 
     init(defaults: UserDefaults = .standard, addressKey: String = "trip.account.serviceAddress",
          service: String = "com.wanyue.trip.account",
-         initialAddress: String = "", transport: APIClient.Transport? = nil) {
+         initialAddress: String = ServiceEndpoint.defaultAddress, transport: APIClient.Transport? = nil) {
         self.defaults = defaults
         self.addressKey = addressKey
         self.store = KeychainTokenStore(service: service)
@@ -60,7 +60,17 @@ final class AccountSession {
     }
 
     func preferences(patch: TravelPreferences.Patch? = nil) async -> TravelPreferences? {
-        var result: TravelPreferences?
+        await authorized { api, accessToken in
+            do {
+                return try await api.preferences(using: accessToken, patch: patch)
+            } catch APIClientError.server(status: 400, code: _, requestId: _) {
+                throw SignInNotice.invalidPreferences
+            }
+        }
+    }
+
+    func authorized<Value: Sendable>(_ request: (AccountAPI, String) async throws -> Value) async -> Value? {
+        var result: Value?
         await perform {
             let api = try AccountAPI(address: serviceAddress, transport: transport)
             guard let tokens = try await store.load(accountID: api.origin) else {
@@ -68,25 +78,24 @@ final class AccountSession {
                 throw SignInNotice.expired
             }
             do {
-                result = try await requestPreferences(api: api, tokens: tokens, patch: patch)
+                result = try await retryAfterRefresh(api: api, tokens: tokens, request: request)
             } catch APIClientError.server(status: 401, code: _, requestId: _) {
                 try await store.delete(accountID: api.origin)
                 user = nil
                 throw SignInNotice.expired
-            } catch APIClientError.server(status: 400, code: _, requestId: _) {
-                throw SignInNotice.invalidPreferences
             }
         }
         return result
     }
 
-    private func requestPreferences(api: AccountAPI, tokens: SessionTokens,
-                                    patch: TravelPreferences.Patch?) async throws -> TravelPreferences {
+    private func retryAfterRefresh<Value: Sendable>(
+        api: AccountAPI, tokens: SessionTokens, request: (AccountAPI, String) async throws -> Value
+    ) async throws -> Value {
         do {
-            return try await api.preferences(using: tokens.accessToken, patch: patch)
+            return try await request(api, tokens.accessToken)
         } catch APIClientError.server(status: 401, code: _, requestId: _) {
             let renewed = try await refresh(using: api, tokens: tokens)
-            return try await api.preferences(using: renewed.accessToken, patch: patch)
+            return try await request(api, renewed.accessToken)
         }
     }
 
@@ -141,11 +150,19 @@ final class AccountSession {
         switch error {
         case SignInNotice.expired: "登录已过期，请重新登录。"
         case SignInNotice.invalidPreferences: "旅行偏好格式有误，请检查出发城市和选项。"
+        case AccountAPI.ConversationWriteError.invalid: "旅行消息格式有误，请检查文字长度。"
+        case AccountAPI.ConversationWriteError.conflict: "这次提交与已保存的消息冲突，请返回会话列表查看。"
+        case AccountAPI.IntentRequestError.invalid: "请检查会话是否有消息，以及地点、日期和天数是否有效。"
+        case AccountAPI.IntentRequestError.stale: "会话或意图已更新，请重新读取后再准备意图。"
+        case AccountAPI.IntentRequestError.invalidModelOutput: "模型结果无法读取，可以重试或手动填写。"
+        case AccountAPI.IntentRequestError.modelUnavailable: "模型暂时不可用，可以先手动填写。"
+        case AccountAPI.IntentRequestError.tooManyStops: "基准路线最多支持十个必去地点，请调整旅行意图。"
         case is KeychainTokenStore.KeychainError: "暂时无法读取或保存登录信息，请解锁设备后重试。"
-        case APIClientError.invalidAddress: "请输入有效的 HTTPS 服务地址。"
+        case APIClientError.invalidAddress: "请输入有效的 HTTPS 服务地址，或使用默认测试地址。"
         case APIClientError.server(status: 400, code: _, requestId: _): "账号、密码或邀请码格式有误。"
         case APIClientError.server(status: 401, code: _, requestId: _): "账号或密码不正确，或登录已过期。"
         case APIClientError.server(status: 403, code: _, requestId: _): "邀请码无效、过期或已使用。"
+        case APIClientError.server(status: 404, code: _, requestId: _): "请求的数据已不可访问。"
         case APIClientError.server(status: 409, code: _, requestId: _): "这个账号名已被使用。"
         case APIClientError.server(status: 429, code: _, requestId: _): "操作过于频繁，请稍后重试。"
         default: "暂时无法连接账号服务，请检查地址和网络。"

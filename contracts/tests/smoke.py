@@ -72,7 +72,7 @@ def main():
         assert events[0]["message"] == "正在核实交通"
         assert not replay(3)
     else:
-        assert int(payload["data"]["schemaVersion"]) == 4
+        assert int(payload["data"]["schemaVersion"]) == 8
     print("Packaged application smoke passed")
 
 

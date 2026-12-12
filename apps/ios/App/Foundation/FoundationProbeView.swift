@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct FoundationProbeView: View {
-    @State private var address = "http://127.0.0.1:8080"
+    @State private var address = ServiceEndpoint.defaultAddress
     @State private var status: FoundationStatus?
     @State private var error: String?
     @State private var isLoading = false
@@ -62,11 +62,11 @@ struct FoundationProbeView: View {
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("--foundation-fixture") {
             return try APIClient(baseURL: url) { request in
-                guard let url = request.url, url.path == "/api/v1/status",
+                guard let url = request.url, ServiceEndpoint.isDefaultHTTP(url), url.path == "/api/v1/status",
                       let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil) else {
                     throw APIClientError.invalidResponse
                 }
-                let responseBody = #"{"code":0,"message":"ok","requestId":"6535db65-ffd8-4aca-9066-4f04227e6736","data":{"database":"UP","schemaVersion":"004"}}"#
+                let responseBody = #"{"code":0,"message":"ok","requestId":"6535db65-ffd8-4aca-9066-4f04227e6736","data":{"database":"UP","schemaVersion":"008"}}"#
                 return (Data(responseBody.utf8), response)
             }
         }

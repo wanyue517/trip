@@ -7,6 +7,73 @@ final class AccountFlowTests: XCTestCase {
         app.launchEnvironment["TRIP_AUTH_FIXTURE_ID"] = UUID().uuidString
         app.launch()
 
+        guard registerFixture(in: app) else { return }
+        let profile = app.staticTexts["account-profile-name"]
+        XCTAssertEqual(profile.label, "测试旅客")
+
+        app.terminate()
+        app.launch()
+        openAccount(app, title: "账号资料")
+        XCTAssertTrue(profile.waitForExistence(timeout: 8))
+        XCTAssertEqual(profile.label, "测试旅客")
+        verifyTravelPreferences(in: app)
+        app.buttons["退出登录"].tap()
+        XCTAssertTrue(app.textFields["账号名"].waitForExistence(timeout: 8))
+
+        app.terminate()
+        app.launch()
+        openAccount(app, title: "账号与登录")
+        XCTAssertTrue(app.textFields["账号名"].waitForExistence(timeout: 8))
+    }
+
+    @MainActor
+    func testSpeechTextCanReturnToConversationWithoutSending() {
+        let app = XCUIApplication()
+        app.launchEnvironment["TRIP_AUTH_FIXTURE_ID"] = UUID().uuidString
+        app.launch()
+        guard registerFixture(in: app) else { return }
+        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["首页"].tap()
+
+        let history = app.buttons["旅行会话"]
+        XCTAssertTrue(history.waitForExistence(timeout: 8))
+        if !history.isHittable { app.swipeUp() }
+        history.tap()
+        let item = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "周末旅行测试")).firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 8))
+        item.tap()
+
+        let voice = app.buttons["语音输入"]
+        let send = app.buttons["发送消息"]
+        XCTAssertTrue(voice.waitForExistence(timeout: 8))
+        XCTAssertFalse(send.isEnabled)
+        if !voice.isHittable { app.swipeUp() }
+        voice.tap()
+        let speechText = app.textViews["speech-input-draft"]
+        enter("D", in: speechText, app: app)
+        let useText = app.buttons["使用这段文字"]
+        if !useText.isHittable { app.swipeUp() }
+        useText.tap()
+
+        XCTAssertTrue(send.waitForExistence(timeout: 8))
+        XCTAssertTrue(send.isEnabled)
+        XCTAssertTrue(app.staticTexts["还没有历史消息"].waitForExistence(timeout: 8))
+        if !voice.isHittable { app.swipeUp() }
+        voice.tap()
+        XCTAssertTrue(speechText.waitForExistence(timeout: 8))
+        XCTAssertEqual(speechText.value as? String, "D")
+        enter("E", in: speechText, app: app)
+        XCTAssertNotEqual(speechText.value as? String, "D")
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(voice.waitForExistence(timeout: 8))
+        if !voice.isHittable { app.swipeUp() }
+        voice.tap()
+        XCTAssertTrue(speechText.waitForExistence(timeout: 8))
+        XCTAssertEqual(speechText.value as? String, "D")
+    }
+
+    @MainActor
+    private func registerFixture(in app: XCUIApplication) -> Bool {
         openAccount(app, title: "账号与登录")
         app.buttons["受邀注册"].tap()
         let username = app.textFields["账号名"]
@@ -25,23 +92,9 @@ final class AccountFlowTests: XCTestCase {
         guard profile.waitForExistence(timeout: 8) else {
             let error = app.staticTexts["account-error"]
             XCTFail(error.exists ? error.label : "The profile did not appear after registration.")
-            return
+            return false
         }
-        XCTAssertEqual(profile.label, "测试旅客")
-
-        app.terminate()
-        app.launch()
-        openAccount(app, title: "账号资料")
-        XCTAssertTrue(profile.waitForExistence(timeout: 8))
-        XCTAssertEqual(profile.label, "测试旅客")
-        verifyTravelPreferences(in: app)
-        app.buttons["退出登录"].tap()
-        XCTAssertTrue(app.textFields["账号名"].waitForExistence(timeout: 8))
-
-        app.terminate()
-        app.launch()
-        openAccount(app, title: "账号与登录")
-        XCTAssertTrue(app.textFields["账号名"].waitForExistence(timeout: 8))
+        return true
     }
 
     @MainActor

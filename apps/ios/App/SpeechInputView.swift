@@ -1,67 +1,96 @@
 import AVFoundation
+import Combine
 import Speech
 import SwiftUI
 
-struct SpeechProbeView: View {
-    var onUseDraft: ((String) -> Void)? = nil
+struct SpeechInputView: View {
+    let initialText: String
+    let fieldTitle: String
+    let messageLimit: Int?
+    let onUseText: ((String) -> Void)?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
-    @State private var probe = SpeechProbe()
+    @State private var input: SpeechInput
+
+    init(initialText: String = "", fieldTitle: String = "旅行需求", messageLimit: Int? = nil,
+         onUseText: ((String) -> Void)? = nil) {
+        self.initialText = initialText
+        self.fieldTitle = fieldTitle
+        self.messageLimit = messageLimit
+        self.onUseText = onUseText
+        _input = State(initialValue: SpeechInput(text: initialText))
+    }
 
     var body: some View {
         Form {
-            Section("旅行需求") {
-                TextEditor(text: $probe.draft)
+            Section(fieldTitle) {
+                TextEditor(text: $input.text)
                     .frame(minHeight: 100)
-                    .accessibilityLabel("旅行需求")
-                    .accessibilityIdentifier("speech-probe-draft")
+                    .accessibilityLabel(fieldTitle)
+                    .accessibilityIdentifier("speech-input-draft")
             }
             Section("设备内转写") {
-                switch probe.phase {
+                switch input.phase {
                 case .idle:
                     Button("开始录音", systemImage: "mic") {
-                        Task { await probe.start() }
+                        Task { await input.start() }
                     }
                 case .requesting:
                     ProgressView("正在检查权限")
                 case .recording:
                     Button("停止并转写", systemImage: "stop.circle") {
-                        probe.transcribe()
+                        input.transcribe()
                     }
                 case .transcribing:
                     ProgressView("正在转写")
                 }
-                if probe.phase != .idle {
-                    Button("取消本次录音", role: .cancel) { probe.cancel() }
+                if input.phase != .idle {
+                    Button("取消本次语音输入", role: .cancel) { input.cancel() }
                 }
-                if let message = probe.message {
+                if let message = input.message {
                     Text(message)
                 }
             }
-            if let onUseDraft {
-                AppButton(title: "使用这段文字", disabled: probe.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
-                    onUseDraft(probe.draft)
+            if let onUseText {
+                if let messageLimit, normalized.utf16.count > messageLimit {
+                    AppText("请将文字缩短到 \(messageLimit) 个字符以内。", color: TripTheme.Palette.danger)
+                }
+                AppButton(title: "使用这段文字", disabled: !canUseText) {
+                    onUseText(input.text)
                     dismiss()
                 }
             }
         }
         .navigationTitle("录音与转写")
         .toolbar(.visible, for: .navigationBar)
-        .onDisappear { probe.cancel() }
+        .onDisappear { input.cancel() }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .background { probe.cancel() }
+            if phase == .background { input.cancel() }
         }
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { notification in
+            if let value = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+               AVAudioSession.InterruptionType(rawValue: value) == .began {
+                input.interruptRecording()
+            }
+        }
+    }
+
+    private var normalized: String { input.text.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private var canUseText: Bool {
+        input.phase == .idle && (!normalized.isEmpty || !initialText.isEmpty)
+            && (messageLimit.map { normalized.utf16.count <= $0 } ?? true)
     }
 }
 
 @MainActor
 @Observable
-private final class SpeechProbe {
+private final class SpeechInput {
     enum Phase {
         case idle, requesting, recording, transcribing
     }
 
-    var draft = ""
+    var text: String
     private(set) var phase: Phase = .idle
     private(set) var message: String?
     private var attempt = UUID()
@@ -71,6 +100,10 @@ private final class SpeechProbe {
     private var recognizer: SFSpeechRecognizer?
     private var recognitionTask: SFSpeechRecognitionTask?
     private var deadline: Task<Void, Never>?
+
+    init(text: String) {
+        self.text = text
+    }
 
     func start() async {
         guard phase == .idle else { return }
@@ -147,7 +180,7 @@ private final class SpeechProbe {
             Task { @MainActor [weak self] in
                 guard let self, self.attempt == currentAttempt else { return }
                 if let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    self.draft += self.draft.isEmpty ? text : "\n" + text
+                    self.append(text)
                     self.finish("转写完成，可以继续编辑。")
                 } else {
                     self.finish("未得到可用的转写，请重试或输入文字。")
@@ -163,6 +196,16 @@ private final class SpeechProbe {
     func cancel() {
         guard phase != .idle else { return }
         finish("已取消。")
+    }
+
+    func interruptRecording() {
+        guard phase == .recording else { return }
+        finish("录音被系统中断，已有文字已保留。")
+    }
+
+    private func append(_ transcription: String) {
+        if !text.isEmpty && text.last?.isNewline != true { text += "\n" }
+        text += transcription.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private func stopRecording() {

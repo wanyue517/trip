@@ -31,6 +31,16 @@ enum AccountFixture {
             return try response(url, status: data == nil ? 401 : 200, data: data)
         case ("GET", "/api/v1/users/me/preferences"), ("PATCH", "/api/v1/users/me/preferences"):
             return try await preferenceResponse(request, url: url)
+        case ("GET", "/api/v1/ai/conversations"):
+            let authorized = request.value(forHTTPHeaderField: "Authorization") == "Bearer fixture-renewed-access"
+            let page = ConversationPage(list: [
+                TravelConversation(id: "81", title: "周末旅行测试", updatedAt: "2027-01-12T00:00:00Z"),
+            ], nextCursor: nil)
+            return try response(url, status: authorized ? 200 : 401, data: authorized ? page : nil)
+        case ("GET", "/api/v1/ai/conversations/81/messages"):
+            let authorized = request.value(forHTTPHeaderField: "Authorization") == "Bearer fixture-renewed-access"
+            let page = ConversationPage<TravelMessage>(list: [], nextCursor: nil)
+            return try response(url, status: authorized ? 200 : 401, data: authorized ? page : nil)
         case ("POST", "/api/v1/auth/token/refresh"):
             guard let data = request.httpBody,
                   let form = try? JSONDecoder().decode(RefreshForm.self, from: data),

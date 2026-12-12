@@ -27,11 +27,13 @@ struct APIClient: Sendable {
     func send<Value: Decodable & Sendable>(
         _ method: Method,
         path: [String],
+        query: [URLQueryItem] = [],
         body: Data? = nil,
         bearerToken: String? = nil,
         idempotencyKey: String? = nil
     ) async throws -> Value {
-        let url = path.reduce(baseURL) { $0.appending(path: $1, directoryHint: .notDirectory) }
+        let endpoint = path.reduce(baseURL) { $0.appending(path: $1, directoryHint: .notDirectory) }
+        let url = query.isEmpty ? endpoint : endpoint.appending(queryItems: query)
         var request = URLRequest(url: url, timeoutInterval: 15)
         request.httpMethod = method.rawValue
         request.setValue("application/json", forHTTPHeaderField: "Accept")
@@ -40,7 +42,7 @@ struct APIClient: Sendable {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
         if let bearerToken {
-            guard url.scheme?.lowercased() == "https" else { throw APIClientError.insecureCredentials }
+            guard ServiceEndpoint.allowsAccountTraffic(url) else { throw APIClientError.insecureCredentials }
             request.setValue("Bearer " + bearerToken, forHTTPHeaderField: "Authorization")
         }
         if let idempotencyKey {
@@ -70,6 +72,18 @@ struct APIClient: Sendable {
     }
 
     private struct EmptyData: Decodable {}
+}
+
+enum ServiceEndpoint {
+    static let defaultAddress = "http://47.98.55.249"
+
+    static func allowsAccountTraffic(_ url: URL) -> Bool {
+        url.scheme?.lowercased() == "https" || isDefaultHTTP(url)
+    }
+
+    static func isDefaultHTTP(_ url: URL) -> Bool {
+        url.scheme?.lowercased() == "http" && url.host == "47.98.55.249" && (url.port == nil || url.port == 80)
+    }
 }
 
 enum APIClientError: Error {

@@ -1,0 +1,110 @@
+openapi: 3.1.0
+info:
+  title: Trip Place and Transport References API
+  version: 0.0.1-poc
+servers:
+  - url: /api/v1
+security:
+  - bearer: []
+paths:
+  /planning/intents/{id}/references:
+    get:
+      summary: Resolve the locations and query transport references for an owned, confirmed intent
+      description: Queries the configured AMap provider. Driving and railway references are independent. Availability, future schedules and total cost require independent confirmation. Provider responses are requested without the travel date.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, pattern: '^[1-9][0-9]{0,18}$'}
+      responses:
+        '200':
+          description: Location resolutions and independent transport references, including unknown results
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - properties:
+                      data:
+                        type: object
+                        required: [origin, destination, driving, rail]
+                        properties:
+                          origin: {$ref: '#/components/schemas/Resolution'}
+                          destination: {$ref: '#/components/schemas/Resolution'}
+                          driving: {$ref: '#/components/schemas/Transport'}
+                          rail: {$ref: '#/components/schemas/Transport'}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
+components:
+  securitySchemes:
+    bearer: {type: http, scheme: bearer, bearerFormat: JWT}
+  schemas:
+    Envelope:
+      type: object
+      required: [code, message, requestId, data]
+      properties:
+        code: {type: integer}
+        message: {type: string}
+        requestId: {type: string, format: uuid}
+    Resolution:
+      type: object
+      required: [query, status, place, candidates]
+      properties:
+        query: {type: string}
+        status: {type: string, enum: [RESOLVED, NEEDS_CONFIRMATION, NOT_FOUND, PROVIDER_UNAVAILABLE, PROVIDER_NOT_CONFIGURED]}
+        place:
+          oneOf:
+            - $ref: '#/components/schemas/Place'
+            - type: 'null'
+        candidates:
+          type: array
+          maxItems: 5
+          items: {$ref: '#/components/schemas/Place'}
+    Place:
+      type: object
+      required: [name, city, province, district, level, coordinate, sourceUrl]
+      properties:
+        name: {type: string}
+        city: {type: [string, 'null']}
+        province: {type: [string, 'null']}
+        district: {type: [string, 'null']}
+        level: {type: [string, 'null']}
+        sourceUrl: {type: string, format: uri}
+        coordinate:
+          type: object
+          required: [longitude, latitude, crs]
+          properties:
+            longitude: {type: number, minimum: -180, maximum: 180}
+            latitude: {type: number, minimum: -90, maximum: 90}
+            crs: {const: GCJ-02}
+    Transport:
+      type: object
+      required: [mode, evidence, reason, sourceUrl, checkedAt, durationScope, durationSeconds, distanceMeters, totalPriceCny, trainNumbers]
+      properties:
+        mode: {type: string, enum: [DRIVING, RAIL]}
+        evidence: {type: string, enum: [VERIFIED_REFERENCE, UNVERIFIED]}
+        reason:
+          enum: [null, PROVIDER_NOT_CONFIGURED, PROVIDER_UNAVAILABLE, PLACE_UNRESOLVED, NO_PROVIDER_REFERENCE, CITY_REQUIRED, SAME_LOCATION]
+        sourceUrl: {type: string, format: uri}
+        checkedAt: {type: [string, 'null'], format: date-time}
+        durationScope: {enum: [null, DRIVING_ROUTE, TRANSIT_ITINERARY]}
+        durationSeconds: {type: [integer, 'null'], minimum: 1}
+        distanceMeters: {type: [integer, 'null'], minimum: 1}
+        totalPriceCny:
+          type: 'null'
+          description: Total transport expense is unavailable in this reference endpoint.
+        trainNumbers:
+          type: array
+          items: {type: string}
+  responses:
+    Error:
+      description: Request failed
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Envelope'
+              - properties:
+                  data: {type: 'null'}

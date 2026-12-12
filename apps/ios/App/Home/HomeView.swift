@@ -1,8 +1,16 @@
 import SwiftUI
+import SwiftData
 
 struct HomeView: View {
-    @Binding var draft: String
+    let ownerID: String
+    let localStore: ModelContainer?
+    let session: AccountSession
     let showFootprints: () -> Void
+    @State private var draft = ""
+    @State private var draftRequestID = UUID()
+    @State private var draftContext: ModelContext?
+    @State private var draftRecord: LocalDraft?
+    @State private var draftStorageError = false
     @State private var speech = false
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -10,6 +18,10 @@ struct HomeView: View {
         AppScaffold {
             AppHeader(title: "旅行", subtitle: "规划行程，记录旅途")
             hero
+            if session.user != nil {
+                NavigationLink("旅行会话") { TravelHistoryView(session: session) }
+                    .buttonStyle(AppActionStyle(variant: .secondary))
+            }
             AppSection(title: "旅程示例") { SampleRouteCard() }
             AppSection(title: "旅行足迹") {
                 AppCard {
@@ -21,8 +33,9 @@ struct HomeView: View {
             }
         }
         .navigationDestination(isPresented: $speech) {
-            SpeechProbeView(onUseDraft: { draft = $0 })
+            SpeechInputView(initialText: draft, onUseText: saveDraft)
         }
+        .onAppear(perform: loadDraft)
     }
 
     private var hero: some View {
@@ -41,7 +54,8 @@ struct HomeView: View {
                 AIVoiceButton { speech = true }
             }
             NavigationLink(draft.isEmpty ? "开始规划" : "继续编辑草稿") {
-                DraftPreviewView(draft: $draft)
+                DraftPreviewView(draft: Binding(get: { draft }, set: saveDraft), requestID: $draftRequestID,
+                                 storageError: $draftStorageError, session: session)
             }
             .buttonStyle(AppActionStyle(variant: .primary, large: true))
         }
@@ -50,6 +64,56 @@ struct HomeView: View {
             RoundedRectangle(cornerRadius: TripTheme.Radius.hero).fill(TripTheme.Palette.heroWash)
                 .overlay(alignment: .topTrailing) { HeroRouteDecoration().padding(.top, TripTheme.Space.small) }
                 .clipShape(RoundedRectangle(cornerRadius: TripTheme.Radius.hero))
+        }
+    }
+
+    private func loadDraft() {
+        guard draftContext == nil, let localStore else { return }
+        let context = ModelContext(localStore)
+        context.autosaveEnabled = false
+        let owner = ownerID
+        var query = FetchDescriptor<LocalDraft>(predicate: #Predicate { $0.ownerID == owner },
+                                                sortBy: [SortDescriptor(\.updatedAt, order: .reverse)])
+        query.fetchLimit = 1
+        do {
+            if let saved = try context.fetch(query).first {
+                guard let text = String(data: saved.payload, encoding: .utf8) else {
+                    draftStorageError = true
+                    return
+                }
+                draftRecord = saved
+                draft = text
+                draftRequestID = saved.draftID
+            }
+            draftContext = context
+        } catch {
+            draftStorageError = true
+        }
+    }
+
+    private func saveDraft(_ text: String) {
+        guard draft != text else { return }
+        draft = text
+        draftRequestID = UUID()
+        guard let draftContext else {
+            draftStorageError = true
+            return
+        }
+        let payload = Data(text.utf8)
+        if let draftRecord {
+            draftRecord.draftID = draftRequestID
+            draftRecord.payload = payload
+            draftRecord.updatedAt = .now
+        } else {
+            let record = LocalDraft(ownerID: ownerID, draftID: draftRequestID, payload: payload)
+            draftContext.insert(record)
+            draftRecord = record
+        }
+        do {
+            try draftContext.save()
+            draftStorageError = false
+        } catch {
+            draftStorageError = true
         }
     }
 }
@@ -102,14 +166,60 @@ struct SampleRouteCard: View {
 
 private struct DraftPreviewView: View {
     @Binding var draft: String
+    @Binding var requestID: UUID
+    @Binding var storageError: Bool
+    let session: AccountSession
+    @State private var created: TravelConversation?
+    @State private var showsConversation = false
+    @State private var submitted = false
 
     var body: some View {
         AppScaffold {
             AppTextArea(title: "旅行需求", placeholder: "例如，成都出发，去乐山玩两天", value: $draft)
+                .disabled(session.isBusy)
+            if storageError {
+                AppText("草稿未能保存到本机，请暂时保留此页面中的文字。", color: TripTheme.Palette.danger)
+            }
+            if session.user != nil {
+                AppButton(title: "创建会话并发送", loading: session.isBusy, disabled: content.isEmpty || tooLong) {
+                    Task { await create() }
+                }
+                if tooLong {
+                    AppText("一条消息最多可输入 4000 个字符。", color: TripTheme.Palette.danger)
+                }
+            } else if !content.isEmpty {
+                AppText("登录后的草稿可以提交为旅行会话。", color: TripTheme.Palette.secondaryText)
+            }
+            if submitted && created == nil, let error = session.errorMessage {
+                AppText(error, color: TripTheme.Palette.danger)
+            }
             AppSection(title: "路线示例") { SampleRouteCard() }
+        }
+        .navigationDestination(isPresented: $showsConversation) {
+            if let created { TravelConversationView(conversation: created, session: session) }
         }
         .navigationTitle("旅行草稿")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
+    }
+
+    private var content: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var tooLong: Bool { content.utf16.count > 4000 }
+
+    private func create() async {
+        guard !content.isEmpty, !tooLong else { return }
+        submitted = true
+        created = nil
+        let text = content
+        let key = requestID
+        let firstLine = text.split(whereSeparator: { $0.isNewline }).first.map(String.init) ?? text
+        let title = String(firstLine.unicodeScalars.prefix(50))
+        if let conversation = await session.authorized({ api, token in
+            try await api.createConversation(title: title, firstMessage: text, requestID: key, using: token)
+        }) {
+            if requestID == key { draft = "" }
+            created = conversation
+            showsConversation = true
+        }
     }
 }

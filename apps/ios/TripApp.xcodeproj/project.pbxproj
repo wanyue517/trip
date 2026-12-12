@@ -74,6 +74,7 @@
                 CODE_SIGN_STYLE = Automatic;
                 CURRENT_PROJECT_VERSION = 1;
                 GENERATE_INFOPLIST_FILE = YES;
+                INFOPLIST_FILE = "TripApp-Info.plist";
                 INFOPLIST_KEY_NSMicrophoneUsageDescription = "用于录制你主动口述的旅行需求。";
                 INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "用于在设备上将录音转写为可编辑的文字。";
                 INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -116,6 +117,7 @@
                 CODE_SIGN_STYLE = Automatic;
                 CURRENT_PROJECT_VERSION = 1;
                 GENERATE_INFOPLIST_FILE = YES;
+                INFOPLIST_FILE = "TripApp-Info.plist";
                 INFOPLIST_KEY_NSMicrophoneUsageDescription = "用于录制你主动口述的旅行需求。";
                 INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "用于在设备上将录音转写为可编辑的文字。";
                 INFOPLIST_KEY_UILaunchScreen_Generation = YES;

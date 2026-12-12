@@ -39,6 +39,10 @@ check_archive() {
     test -s "$app/Assets.car"
     /usr/libexec/PlistBuddy -c 'Print :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconName' "$app/Info.plist" |
         grep -Fxq AppIcon
+    /usr/libexec/PlistBuddy -c 'Print :NSAppTransportSecurity:NSExceptionDomains:47.98.55.249:NSExceptionAllowsInsecureHTTPLoads' "$app/Info.plist" |
+        grep -Fxq true
+    /usr/libexec/PlistBuddy -c 'Print :NSMicrophoneUsageDescription' "$app/Info.plist" | grep -q .
+    /usr/libexec/PlistBuddy -c 'Print :NSSpeechRecognitionUsageDescription' "$app/Info.plist" | grep -q .
     if [[ "${TRIP_USE_AMAP:-false}" == true ]]; then
         test -d "$app/AMap.bundle"
     fi

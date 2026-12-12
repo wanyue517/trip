@@ -14,7 +14,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-final class HttpModelGateway {
+public final class HttpModelGateway {
     private final HttpClient client;
     private final JsonMapper json = JsonMapper.builder().build();
     private final URI endpoint;
@@ -22,7 +22,7 @@ final class HttpModelGateway {
     private final String token;
     private final Duration timeout;
 
-    HttpModelGateway(URI endpoint, String model, String token, Duration timeout) {
+    public HttpModelGateway(URI endpoint, String model, String token, Duration timeout) {
         this.endpoint = endpoint;
         this.model = model;
         this.token = token;
@@ -31,15 +31,27 @@ final class HttpModelGateway {
     }
 
     Intent generate(String travelRequest, JsonNode schema) throws InterruptedException {
+        JsonNode intent = complete("Extract the destination and number of days.", travelRequest, "poc_intent", schema);
+        JsonNode destination = intent.path("destination");
+        JsonNode days = intent.path("days");
+        if (!intent.isObject() || intent.size() != 2 || !destination.isString()
+            || destination.asString().isBlank() || !days.isIntegralNumber()
+            || !days.canConvertToInt() || days.asInt() < 1) {
+            throw new ModelFailure(Reason.INVALID_OUTPUT);
+        }
+        return new Intent(destination.asString(), days.asInt());
+    }
+
+    public JsonNode complete(String instructions, String input, String schemaName, JsonNode schema) throws InterruptedException {
         var body = Map.of(
             "model", model,
             "messages", List.of(
-                Map.of("role", "system", "content", "Extract the destination and number of days."),
-                Map.of("role", "user", "content", travelRequest)
+                Map.of("role", "system", "content", instructions),
+                Map.of("role", "user", "content", input)
             ),
             "response_format", Map.of(
                 "type", "json_schema",
-                "json_schema", Map.of("name", "poc_intent", "strict", true, "schema", schema)
+                "json_schema", Map.of("name", schemaName, "strict", true, "schema", schema)
             )
         );
         var request = HttpRequest.newBuilder(endpoint)
@@ -70,15 +82,7 @@ final class HttpModelGateway {
             if (!content.isString()) {
                 throw new ModelFailure(Reason.INVALID_OUTPUT);
             }
-            JsonNode intent = json.readTree(content.asString());
-            JsonNode destination = intent.path("destination");
-            JsonNode days = intent.path("days");
-            if (!intent.isObject() || intent.size() != 2 || !destination.isString()
-                || destination.asString().isBlank() || !days.isIntegralNumber()
-                || !days.canConvertToInt() || days.asInt() < 1) {
-                throw new ModelFailure(Reason.INVALID_OUTPUT);
-            }
-            return new Intent(destination.asString(), days.asInt());
+            return json.readTree(content.asString());
         } catch (JacksonException exception) {
             throw new ModelFailure(Reason.INVALID_OUTPUT);
         }
@@ -86,9 +90,9 @@ final class HttpModelGateway {
 
     record Intent(String destination, int days) {}
 
-    enum Reason { INVALID_OUTPUT, RATE_LIMITED, TIMEOUT, UNAVAILABLE }
+    public enum Reason { INVALID_OUTPUT, RATE_LIMITED, TIMEOUT, UNAVAILABLE }
 
-    static final class ModelFailure extends RuntimeException {
+    public static final class ModelFailure extends RuntimeException {
         private final Reason reason;
 
         ModelFailure(Reason reason) {
@@ -96,7 +100,7 @@ final class HttpModelGateway {
             this.reason = reason;
         }
 
-        Reason reason() {
+        public Reason reason() {
             return reason;
         }
     }

@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Trip travel intent details",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["origin", "destination", "startDate", "endDate", "days", "mustVisit", "excluded"],
+  "properties": {
+    "origin": {"type": ["string", "null"]},
+    "destination": {"type": ["string", "null"]},
+    "startDate": {"type": ["string", "null"], "description": "Local calendar date in YYYY-MM-DD, if reliably known."},
+    "endDate": {"type": ["string", "null"], "description": "Local calendar date in YYYY-MM-DD, if reliably known."},
+    "days": {"type": ["integer", "null"]},
+    "mustVisit": {"type": "array", "items": {"type": "string"}},
+    "excluded": {"type": "array", "items": {"type": "string"}}
+  }
+}

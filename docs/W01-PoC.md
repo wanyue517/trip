@@ -9,7 +9,7 @@
 3. 在项目根目录执行 `python contracts/tests/smoke.py`，检查就绪、MySQL 读写、匿名访问拒绝，以及带游标的 UTF-8 事件重放。
 4. GitHub Actions 的 `ios-ci` 使用 macOS 15 和 Xcode 26.3。打开共享 scheme `TripApp` 可在 Xcode 复现 iPhone 模拟器 UI 测试。
 5. 使用授权模型前，设置 `TRIP_RUN_LIVE_MODEL_POC=true`，以及 `TRIP_MODEL_ENDPOINT`、`TRIP_MODEL_NAME`、`TRIP_MODEL_KEY`。Endpoint 为支持 JSON Schema 的 HTTPS Chat Completions 完整地址。Maven 验证会额外发送一条固定的虚构意图请求。CI 默认跳过这条请求。
-6. 配置授权的 `AMAP_WEB_KEY` 后，运行 `python contracts/tests/live_amap.py` 采样交通覆盖。输出仅保留核实状态、来源和时间。
+6. 配置授权的 `AMAP_WEB_KEY` 后，运行 `python contracts/tests/live_amap.py` 采样交通覆盖。输出保留核实状态、查询时间、来源，以及可核实的距离、耗时和车次参考。
 7. 在配置有 boto3 和测试凭证的环境中，设置 `TRIP_S3_ENDPOINT`、`TRIP_S3_TEST_BUCKET`、`AWS_DEFAULT_REGION`，运行 `python contracts/tests/live_s3.py`。使用专用测试桶，凭证需能写入、读取及清理 `trip-poc/` 下的测试对象。
 
 ## 依赖版本

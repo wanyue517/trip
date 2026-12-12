@@ -9,9 +9,9 @@ struct TripApp: App {
         WindowGroup {
             Group {
                 if let localStore {
-                    TripShell().modelContainer(localStore)
+                    TripShell(localStore: localStore).modelContainer(localStore)
                 } else {
-                    TripShell()
+                    TripShell(localStore: nil)
                         .safeAreaInset(edge: .top) {
                             Text("本地存储暂时不可用，请重新打开应用。")
                                 .font(.footnote)
@@ -31,7 +31,7 @@ struct RouteProbeView: View {
         AppScaffold {
             AppCard {
                 VStack(spacing: TripTheme.Space.small) {
-                    NavigationLink("录音与转写") { SpeechProbeView() }
+                    NavigationLink("录音与转写") { SpeechInputView() }
                         .buttonStyle(AppActionStyle(variant: .secondary))
                     NavigationLink("照片元数据") { PhotoProbeView() }
                         .buttonStyle(AppActionStyle(variant: .secondary))

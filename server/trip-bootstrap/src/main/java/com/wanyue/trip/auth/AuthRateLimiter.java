@@ -12,14 +12,14 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @Profile("auth & !poc")
-class AuthRateLimiter {
+public class AuthRateLimiter {
     private final JdbcTemplate db;
 
     AuthRateLimiter(JdbcTemplate db) {
         this.db = db;
     }
 
-    void requireAvailable(int attempts, int limit) {
+    public void requireAvailable(int attempts, int limit) {
         if (attempts > limit) {
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS);
         }
