@@ -61,7 +61,11 @@ struct PlanningProgressView: View {
                 if let job {
                     AppCard {
                         VStack(alignment: .leading, spacing: TripTheme.Space.standard) {
-                            AppText(statusLabel(job.state), role: .section)
+                            if job.state.terminal {
+                                AppTag(text: statusLabel(job.state), positive: job.state == .succeeded)
+                            } else {
+                                ProgressView(statusLabel(job.state))
+                            }
                             if job.state == .succeeded && kind == .prepare {
                                 AppText("旅行意图校验已通过，可以用于后续路线规划。", color: TripTheme.Palette.secondaryText)
                             }
@@ -69,7 +73,7 @@ struct PlanningProgressView: View {
                                 NavigationLink("查看基准路线") {
                                     BaselineResultView(jobID: job.id, session: session)
                                 }
-                                .buttonStyle(AppActionStyle(variant: .secondary))
+                                .buttonStyle(AppActionStyle())
                                 .disabled(session.isBusy)
                             }
                             if !job.state.terminal {
@@ -78,7 +82,7 @@ struct PlanningProgressView: View {
                                 }
                             }
                             if job.state.canRetry {
-                                AppButton(title: "重新提交", disabled: session.isBusy) { Task { await submit() } }
+                                AppButton(title: "重新提交", variant: .secondary, disabled: session.isBusy) { Task { await submit() } }
                             }
                         }
                     }

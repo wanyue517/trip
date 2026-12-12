@@ -7,7 +7,10 @@ final class RouteProbeTests: XCTestCase {
         app.launchEnvironment["TRIP_AUTH_FIXTURE_ID"] = UUID().uuidString
         app.launch()
 
-        XCTAssertTrue(app.buttons["登录后生成路线"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["home-trip-question"].waitForExistence(timeout: 8))
+        let login = app.buttons["登录后生成路线"]
+        if !login.isHittable { app.swipeUp() }
+        XCTAssertTrue(login.exists)
         XCTAssertFalse(app.buttons["查看示例节点"].exists)
         addScreenshot("W03-首页")
         app.buttons["规划"].tap()

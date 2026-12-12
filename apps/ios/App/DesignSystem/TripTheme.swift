@@ -8,13 +8,15 @@ enum TripTheme {
         static let text = Color(hex: 0x1F2A37)
         static let secondaryText = Color(hex: 0x5B677A)
         static let accent = Color(hex: 0x4B8BFF)
-        static let action = Color(hex: 0x2155AC)
+        static let action = Color(hex: 0x0057C0)
+        static let actionSurface = Color(hex: 0xEDF0FF)
+        static let mintSurface = Color(hex: 0xB6FFEE)
         static let mint = Color(hex: 0x3FD6BE)
-        static let border = Color(hex: 0xD8E3F1)
-        static let danger = Color(hex: 0xA72D47)
-        static let dangerSurface = Color(hex: 0xFFF0F2)
-        static let success = Color(hex: 0x14604A)
-        static let successSurface = Color(hex: 0xE3F6EF)
+        static let border = Color(hex: 0xE8EDF5)
+        static let danger = Color(hex: 0xAD2E41)
+        static let dangerSurface = Color(hex: 0xFFEDEC)
+        static let success = Color(hex: 0x006B5D)
+        static let successSurface = Color(hex: 0xC0FFD7)
 
         static var aiGradient: LinearGradient {
             LinearGradient(
@@ -24,7 +26,7 @@ enum TripTheme {
         }
 
         static var heroWash: LinearGradient {
-            LinearGradient(colors: [Color(hex: 0xDFEBFF), Color(hex: 0xF0EDFF), Color(hex: 0xDCF8F1)],
+            LinearGradient(colors: [actionSurface, surface, mintSurface.opacity(0.68)],
                            startPoint: .topLeading, endPoint: .bottomTrailing)
         }
     }

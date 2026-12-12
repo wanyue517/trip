@@ -12,11 +12,17 @@ struct HomeView: View {
     @State private var draftStorageError = false
     @State private var speech = false
     @State private var speechInputID = UUID()
-    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         AppScaffold {
-            AppHeader(title: "旅行", subtitle: "规划行程，记录旅途")
+            VStack(alignment: .leading, spacing: TripTheme.Space.xs) {
+                AppText(session.user.map { "你好，\($0.displayName)" } ?? "轻旅 AI", role: .caption,
+                        color: TripTheme.Palette.secondaryText)
+                AppText("下一站想去哪里", role: .headline)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("home-trip-question")
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
             hero
             if session.user != nil {
                 NavigationLink("旅行会话") { TravelHistoryView(session: session) }
@@ -36,22 +42,18 @@ struct HomeView: View {
 
     private var hero: some View {
         VStack(alignment: .leading, spacing: TripTheme.Space.standard) {
-            let layout = typeSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: TripTheme.Space.small))
-                : AnyLayout(HStackLayout(alignment: .center, spacing: TripTheme.Space.small))
-            layout {
-                VStack(alignment: .leading, spacing: TripTheme.Space.small) {
-                    AppText("下一站，想去哪？", role: .headline)
-                        .accessibilityAddTraits(.isHeader)
-                        .accessibilityIdentifier("home-trip-question")
-                    AppText("想到哪里、玩几天，先记下一段旅行想法。", color: TripTheme.Palette.secondaryText)
-                }
+            Label("轻旅 AI 规划师", systemImage: "sparkles")
+                .font(.headline)
+                .foregroundStyle(TripTheme.Palette.action)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(spacing: TripTheme.Space.small) {
                 AIVoiceButton {
                     speechInputID = UUID()
                     speech = true
                 }
+                AppText("点击话筒，说出旅行想法", color: TripTheme.Palette.secondaryText)
             }
+            AppInput(title: "旅行计划", placeholder: "想去哪、玩几天、和谁一起", value: $draft)
             NavigationLink(draft.isEmpty ? "开始规划" : "继续编辑草稿") {
                 DraftPreviewView(draft: $draft, requestID: $draftRequestID,
                                  storageError: $draftStorageError, session: session)
@@ -63,6 +65,11 @@ struct HomeView: View {
             RoundedRectangle(cornerRadius: TripTheme.Radius.hero).fill(TripTheme.Palette.heroWash)
                 .overlay(alignment: .topTrailing) { HeroRouteDecoration().padding(.top, TripTheme.Space.small) }
                 .clipShape(RoundedRectangle(cornerRadius: TripTheme.Radius.hero))
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: TripTheme.Radius.hero)
+                .strokeBorder(TripTheme.Palette.surface.opacity(0.8))
+                .allowsHitTesting(false)
         }
     }
 

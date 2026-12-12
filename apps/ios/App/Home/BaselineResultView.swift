@@ -95,7 +95,9 @@ struct BaselineResultView: View {
     private func summary(_ route: BaselinePlans.Route) -> some View {
         AppCard {
             VStack(alignment: .leading, spacing: TripTheme.Space.small) {
-                AppText(route.stops.map(\.name).joined(separator: " → "), role: .section)
+                AppText("路线节点", role: .section)
+                RouteStopTimeline(stops: route.stops.map(\.name))
+                Divider()
                 if let total = route.doorToDoorSeconds {
                     AppText("门到门总耗时约 \(minutes(total))")
                 } else {
@@ -150,5 +152,34 @@ struct BaselineResultView: View {
             route = response.list.first?.route
             loaded = true
         }
+    }
+}
+
+struct RouteStopTimeline: View {
+    let stops: [String]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(stops.enumerated()), id: \.offset) { entry in
+                HStack(spacing: TripTheme.Space.medium) {
+                    Image(systemName: entry.offset == 0 ? "circle.fill" : entry.offset == stops.count - 1 ? "mappin.circle.fill" : "circle")
+                        .foregroundStyle(TripTheme.Palette.action)
+                        .font(.caption)
+                        .frame(width: 18)
+                        .accessibilityHidden(true)
+                    AppText(entry.element)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.vertical, TripTheme.Space.xs)
+                if entry.offset < stops.count - 1 {
+                    Rectangle()
+                        .fill(TripTheme.Palette.action.opacity(0.24))
+                        .frame(width: 1, height: 12)
+                        .padding(.leading, 8.5)
+                        .accessibilityHidden(true)
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
     }
 }

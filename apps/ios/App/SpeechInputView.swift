@@ -22,33 +22,39 @@ struct SpeechInputView: View {
     }
 
     var body: some View {
-        Form {
-            Section(fieldTitle) {
-                TextEditor(text: $input.text)
-                    .frame(minHeight: 100)
-                    .accessibilityLabel(fieldTitle)
-                    .accessibilityIdentifier("speech-input-draft")
+        AppScaffold {
+            AppCard {
+                AppSection(title: fieldTitle) {
+                    TextEditor(text: $input.text)
+                        .font(.body)
+                        .scrollContentBackground(.hidden)
+                        .frame(minHeight: 110)
+                        .accessibilityLabel(fieldTitle)
+                        .accessibilityIdentifier("speech-input-draft")
+                }
             }
-            Section("设备内转写") {
-                switch input.phase {
-                case .idle:
-                    Button("开始录音", systemImage: "mic") {
-                        Task { await input.start() }
+            AppCard {
+                AppSection(title: "设备内转写") {
+                    switch input.phase {
+                    case .idle:
+                        AppButton(title: "开始录音", icon: "mic", variant: .ai) {
+                            Task { await input.start() }
+                        }
+                    case .requesting:
+                        ProgressView("正在检查权限")
+                    case .recording:
+                        AppButton(title: "停止并转写", icon: "stop.circle") {
+                            input.transcribe()
+                        }
+                    case .transcribing:
+                        ProgressView("正在转写")
                     }
-                case .requesting:
-                    ProgressView("正在检查权限")
-                case .recording:
-                    Button("停止并转写", systemImage: "stop.circle") {
-                        input.transcribe()
+                    if input.phase != .idle {
+                        AppButton(title: "取消本次语音输入", variant: .quiet) { input.cancel() }
                     }
-                case .transcribing:
-                    ProgressView("正在转写")
-                }
-                if input.phase != .idle {
-                    Button("取消本次语音输入", role: .cancel) { input.cancel() }
-                }
-                if let message = input.message {
-                    Text(message)
+                    if let message = input.message {
+                        AppText(message, color: TripTheme.Palette.secondaryText)
+                    }
                 }
             }
             if let onUseText {

@@ -13,6 +13,7 @@ struct AccountView: View {
             if let user = session.user {
                 profileCard(user)
             } else {
+                loginHeader
                 form
             }
             if let message = session.errorMessage {
@@ -44,13 +45,30 @@ struct AccountView: View {
         }
     }
 
+    private var loginHeader: some View {
+        VStack(alignment: .leading, spacing: TripTheme.Space.medium) {
+            Image(systemName: "location.north.circle.fill")
+                .font(.system(size: 36))
+                .foregroundStyle(TripTheme.Palette.action)
+                .accessibilityHidden(true)
+            AppText("轻旅 AI", role: .headline)
+                .accessibilityAddTraits(.isHeader)
+            AppText("登录后继续你的旅行规划", color: TripTheme.Palette.secondaryText)
+        }
+        .padding(TripTheme.Space.gutter)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(TripTheme.Palette.heroWash, in: RoundedRectangle(cornerRadius: TripTheme.Radius.hero))
+    }
+
     private var form: some View {
         AppCard(padding: TripTheme.Space.gutter) {
             VStack(alignment: .leading, spacing: TripTheme.Space.standard) {
                 AppSegmented(options: Mode.allCases, title: { $0.rawValue }, selection: $mode)
-                AppInput(title: "服务地址", placeholder: ServiceEndpoint.defaultAddress, value: $address, keyboard: .URL)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
+                AppDisclosure(title: "服务设置") {
+                    AppInput(title: "服务地址", placeholder: ServiceEndpoint.defaultAddress, value: $address, keyboard: .URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                }
                 if let url = URL(string: address.trimmingCharacters(in: .whitespacesAndNewlines)),
                    ServiceEndpoint.isDefaultHTTP(url) {
                     AppText("此测试地址使用 HTTP，登录信息未加密。请使用测试账号。", role: .caption,
@@ -74,18 +92,26 @@ struct AccountView: View {
     }
 
     private func profileCard(_ user: AccountProfile) -> some View {
-        AppCard(padding: TripTheme.Space.gutter) {
-            VStack(alignment: .leading, spacing: TripTheme.Space.standard) {
-                AppTag(text: "已登录", positive: true)
+        VStack(alignment: .leading, spacing: TripTheme.Space.standard) {
+            VStack(alignment: .leading, spacing: TripTheme.Space.small) {
+                Image(systemName: "person.crop.circle.fill")
+                    .font(.system(size: 38))
+                    .foregroundStyle(TripTheme.Palette.action)
+                    .accessibilityHidden(true)
                 AppText(user.displayName, role: .section)
                     .accessibilityIdentifier("account-profile-name")
                 AppText(user.username, color: TripTheme.Palette.secondaryText)
+            }
+            .padding(TripTheme.Space.gutter)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(TripTheme.Palette.heroWash, in: RoundedRectangle(cornerRadius: TripTheme.Radius.hero))
+            AppCard {
                 NavigationLink("旅行偏好") { TravelPreferencesView(session: session) }
                     .buttonStyle(AppActionStyle(variant: .secondary))
                     .disabled(session.isBusy)
-                AppButton(title: "退出登录", variant: .danger, loading: session.isBusy) {
-                    Task { await session.logout() }
-                }
+            }
+            AppButton(title: "退出登录", variant: .danger, loading: session.isBusy) {
+                Task { await session.logout() }
             }
         }
     }

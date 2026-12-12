@@ -38,11 +38,19 @@ struct TravelHistoryView: View {
                     TravelConversationView(conversation: item, session: session)
                 } label: {
                     AppCard {
-                        VStack(alignment: .leading, spacing: TripTheme.Space.small) {
-                            AppText(item.title, role: .card)
-                            HistoryTimestamp(iso8601: item.updatedAt)
+                        HStack(spacing: TripTheme.Space.medium) {
+                            Image(systemName: "bubble.left.and.text.bubble.right")
+                                .foregroundStyle(TripTheme.Palette.action)
+                                .accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: TripTheme.Space.xs) {
+                                AppText(item.title, role: .card)
+                                HistoryTimestamp(iso8601: item.updatedAt)
+                            }
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.right")
+                                .foregroundStyle(TripTheme.Palette.secondaryText)
+                                .accessibilityHidden(true)
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
                 .buttonStyle(.plain)
@@ -61,6 +69,7 @@ struct TravelConversationView: View {
     @State private var sending = false
     @State private var showsSpeechInput = false
     @State private var speechInputID = UUID()
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         HistoryPageView(
@@ -69,16 +78,7 @@ struct TravelConversationView: View {
             fetch: { api, token, cursor in
                 try await api.messages(conversationID: conversation.id, using: token, cursor: cursor)
             },
-            row: { message in
-                AppCard {
-                    VStack(alignment: .leading, spacing: TripTheme.Space.small) {
-                        AppText(message.sender, role: .card)
-                        HistoryTimestamp(iso8601: message.createdAt)
-                        AppText(message.content)
-                            .textSelection(.enabled)
-                    }
-                }
-            }, footer: { composer }
+            row: { ConversationBubble(message: $0) }, footer: { composer }
         )
         .navigationDestination(isPresented: $showsSpeechInput) {
             SpeechInputView(initialText: text, fieldTitle: "旅行消息", messageLimit: Self.messageLimit) { updated in
@@ -94,13 +94,11 @@ struct TravelConversationView: View {
                 AppTextArea(title: "旅行消息", placeholder: "补充目的地、日期或同行人数", value: $text,
                             error: tooLong ? "一条消息最多可输入 \(Self.messageLimit) 个字符。" : nil)
                     .disabled(sending)
-                AppButton(title: "语音输入", icon: "mic", variant: .secondary, disabled: sending) {
-                    speechInputID = UUID()
-                    showsSpeechInput = true
-                }
-                AppButton(title: "发送消息", loading: sending,
-                          disabled: session.isBusy || content.isEmpty || tooLong) {
-                    Task { await send() }
+                let layout = typeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(spacing: TripTheme.Space.small))
+                    : AnyLayout(HStackLayout(spacing: TripTheme.Space.small))
+                layout {
+                    composerActions
                 }
                 NavigationLink("核对旅行意图") {
                     TravelIntentReviewView(conversationID: conversation.id, session: session)
@@ -108,6 +106,17 @@ struct TravelConversationView: View {
                 .buttonStyle(AppActionStyle(variant: .secondary))
                 .disabled(session.isBusy)
             }
+        }
+    }
+
+    @ViewBuilder private var composerActions: some View {
+        AppButton(title: "语音输入", icon: "mic", variant: .secondary, disabled: sending) {
+            speechInputID = UUID()
+            showsSpeechInput = true
+        }
+        AppButton(title: "发送消息", icon: "arrow.up", loading: sending,
+                  disabled: session.isBusy || content.isEmpty || tooLong) {
+            Task { await send() }
         }
     }
 
@@ -136,6 +145,26 @@ struct TravelConversationView: View {
     }
 }
 
+private struct ConversationBubble: View {
+    let message: TravelMessage
+
+    private var sentByUser: Bool { message.role.lowercased() == "user" }
+
+    var body: some View {
+        VStack(alignment: sentByUser ? .trailing : .leading, spacing: TripTheme.Space.xs) {
+            AppText(message.sender, role: .caption, color: TripTheme.Palette.secondaryText)
+            AppText(message.content, color: sentByUser ? .white : TripTheme.Palette.text)
+                .textSelection(.enabled)
+                .padding(TripTheme.Space.medium)
+                .background(sentByUser ? TripTheme.Palette.action : TripTheme.Palette.surface,
+                            in: RoundedRectangle(cornerRadius: TripTheme.Radius.field))
+            HistoryTimestamp(iso8601: message.createdAt)
+        }
+        .padding(sentByUser ? .leading : .trailing, TripTheme.Space.gutter)
+        .frame(maxWidth: .infinity, alignment: sentByUser ? .trailing : .leading)
+    }
+}
+
 private struct HistoryPageView<Item: Codable & Sendable & Identifiable, Row: View, Footer: View>: View {
     let session: AccountSession
     let title: String
@@ -159,6 +188,9 @@ private struct HistoryPageView<Item: Codable & Sendable & Identifiable, Row: Vie
             } else {
                 if let error = session.errorMessage {
                     AppText(error, color: TripTheme.Palette.danger)
+                }
+                if oldestFirst {
+                    AppHeader(title: "旅行规划")
                 }
                 if loaded || !items.isEmpty {
                     if items.isEmpty {

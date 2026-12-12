@@ -32,13 +32,23 @@ struct TripShell: View {
 
             NavigationStack {
                 AppScaffold {
-                    AppHeader(title: "我的")
+                    VStack(alignment: .leading, spacing: TripTheme.Space.small) {
+                        AppText("我的", role: .headline)
+                            .accessibilityAddTraits(.isHeader)
+                        if let user = account.user {
+                            Label(user.displayName, systemImage: "person.crop.circle.fill")
+                                .foregroundStyle(TripTheme.Palette.action)
+                        }
+                    }
+                    .padding(TripTheme.Space.gutter)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(TripTheme.Palette.heroWash, in: RoundedRectangle(cornerRadius: TripTheme.Radius.hero))
                     AppCard {
                         VStack(spacing: TripTheme.Space.medium) {
                             NavigationLink(account.user == nil ? "账号与登录" : "账号资料") {
                                 AccountView(session: account)
                             }
-                            .buttonStyle(AppActionStyle())
+                            .buttonStyle(AppActionStyle(variant: account.user == nil ? .primary : .secondary))
                             #if DEBUG
                             NavigationLink("组件目录") { ComponentCatalogView() }
                                 .buttonStyle(AppActionStyle(variant: .secondary))
@@ -116,7 +126,7 @@ private struct AppTabBar: View {
                     .foregroundStyle(tint(for: tab))
                     .padding(.vertical, TripTheme.Space.xs)
                     .frame(maxWidth: .infinity, minHeight: TripTheme.Layout.hitTarget)
-                    .background(selection == tab ? TripTheme.Palette.softSurface : .clear,
+                    .background(selection == tab ? TripTheme.Palette.actionSurface : .clear,
                                 in: RoundedRectangle(cornerRadius: TripTheme.Radius.button))
                     .contentShape(Rectangle())
                 }

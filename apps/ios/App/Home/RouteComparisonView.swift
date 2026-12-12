@@ -130,13 +130,14 @@ struct RouteComparisonView: View {
     @State private var capText = ""
     @State private var strict = false
     @State private var explanationRequested = false
+    @State private var selectedOption = 0
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         AppScaffold {
             if session.user == nil {
                 AppStateView(title: session.errorMessage ?? "请先登录旅行账号", icon: "person.crop.circle")
             } else {
-                if initialReport == nil { budgetForm }
                 if let error = session.errorMessage {
                     AppText(error, color: TripTheme.Palette.danger)
                 }
@@ -144,6 +145,10 @@ struct RouteComparisonView: View {
                     results(result)
                 } else if session.isBusy {
                     ProgressView("正在读取路线方案")
+                }
+                if initialReport == nil {
+                    AppDisclosure(title: "交通预算与解读") { budgetForm }
+                        .padding(.vertical, TripTheme.Space.small)
                 }
             }
         }
@@ -205,10 +210,50 @@ struct RouteComparisonView: View {
             AppStateView(title: result.baselineCount == 0 ? "请先生成驾车或铁路基准路线" : "当前没有符合条件的路线",
                          icon: "map")
         } else {
-            ForEach(Array(result.options.enumerated()), id: \.offset) { entry in
-                let focus = result.explanation?.notes.first { $0.optionId == "O\(entry.offset + 1)" }?.focus
-                optionCard(entry.element, focus: focus)
+            let current = min(selectedOption, result.options.count - 1)
+            if result.options.count > 1 {
+                if typeSize.isAccessibilitySize {
+                    VStack(spacing: TripTheme.Space.small) { planSelectors(result.options, current: current) }
+                } else {
+                    ScrollView(.horizontal) {
+                        HStack(alignment: .top, spacing: TripTheme.Space.medium) {
+                            planSelectors(result.options, current: current)
+                        }
+                        .padding(.vertical, TripTheme.Space.xs)
+                    }
+                    .scrollIndicators(.hidden)
+                }
             }
+            let focus = result.explanation?.notes.first { $0.optionId == "O\(current + 1)" }?.focus
+            optionCard(result.options[current], focus: focus)
+        }
+    }
+
+    private func planSelectors(_ options: [RouteComparisonReport.Option], current: Int) -> some View {
+        ForEach(Array(options.enumerated()), id: \.offset) { entry in
+            let option = entry.element
+            let selected = current == entry.offset
+            Button { selectedOption = entry.offset } label: {
+                VStack(alignment: .leading, spacing: TripTheme.Space.small) {
+                    AppText(option.mode.title, role: .caption, color: TripTheme.Palette.action)
+                    AppText(option.strategy.title, role: .card)
+                    AppText(option.inTransitSeconds.map { minutes($0) } ?? "耗时待核实",
+                            role: .caption, color: TripTheme.Palette.secondaryText)
+                    AppText(option.transportBudget?.total?.yuan ?? "交通费用待核实",
+                            role: .caption, color: TripTheme.Palette.secondaryText)
+                }
+                .padding(TripTheme.Space.medium)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(width: typeSize.isAccessibilitySize ? nil : 195)
+                .background(selected ? TripTheme.Palette.actionSurface : TripTheme.Palette.surface,
+                            in: RoundedRectangle(cornerRadius: TripTheme.Radius.field))
+                .overlay {
+                    RoundedRectangle(cornerRadius: TripTheme.Radius.field)
+                        .strokeBorder(selected ? TripTheme.Palette.action : TripTheme.Palette.border)
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(selected ? .isSelected : [])
         }
     }
 
@@ -216,7 +261,8 @@ struct RouteComparisonView: View {
         AppCard {
             VStack(alignment: .leading, spacing: TripTheme.Space.small) {
                 AppText("\(option.strategy.title) · \(option.mode.title)", role: .card)
-                AppText(option.orderedStops.joined(separator: " → "))
+                RouteStopTimeline(stops: option.orderedStops)
+                Divider()
                 if let seconds = option.inTransitSeconds {
                     AppText("门到门交通参考 \(minutes(seconds))")
                 } else {

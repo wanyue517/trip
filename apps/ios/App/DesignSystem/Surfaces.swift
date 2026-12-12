@@ -25,6 +25,21 @@ struct AppSection<Content: View>: View {
     }
 }
 
+struct AppDisclosure<Content: View>: View {
+    let title: String
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        DisclosureGroup {
+            content.padding(.top, TripTheme.Space.small)
+        } label: {
+            AppText(title, role: .card)
+                .frame(maxWidth: .infinity, minHeight: TripTheme.Layout.hitTarget, alignment: .leading)
+        }
+        .tint(TripTheme.Palette.action)
+    }
+}
+
 struct AppTag: View {
     let text: String
     var positive = false

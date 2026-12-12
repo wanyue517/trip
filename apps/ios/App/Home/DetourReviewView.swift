@@ -60,6 +60,7 @@ struct DetourReviewView: View {
             if session.user == nil {
                 AppStateView(title: session.errorMessage ?? "请先登录旅行账号", icon: "person.crop.circle")
             } else {
+                AppHeader(title: "顺路候选")
                 form
                 if let error = session.errorMessage {
                     AppText(error, color: TripTheme.Palette.danger)
@@ -94,7 +95,7 @@ struct DetourReviewView: View {
                             value: $names, error: invalidNames ? "最多八个地点，每个不超过 120 个字符。" : nil)
                 AppInput(title: "每个地点停留分钟", placeholder: "15–720", value: $stay,
                          error: validStay ? nil : "请输入 15 到 720 分钟。", keyboard: .numberPad)
-                DisclosureGroup("锁定不插入的分段") {
+                AppDisclosure(title: "锁定不插入的分段") {
                     VStack(spacing: TripTheme.Space.xs) {
                         ForEach(route.legs) { leg in
                             if let title = legTitle(leg.from, leg.to) {
