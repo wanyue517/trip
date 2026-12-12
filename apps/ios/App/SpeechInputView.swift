@@ -118,7 +118,16 @@ private final class SpeechInput {
         phase = .requesting
         message = nil
 
+        #if DEBUG
+        let authorizationFixture = ProcessInfo.processInfo.arguments.contains("--speech-authorization-queue-fixture")
+        let microphoneAllowed = if authorizationFixture {
+            true
+        } else {
+            await AVAudioApplication.requestRecordPermission()
+        }
+        #else
         let microphoneAllowed = await AVAudioApplication.requestRecordPermission()
+        #endif
         guard attempt == currentAttempt else { return }
         guard microphoneAllowed else {
             finish("麦克风权限未开启，可以继续输入文字。")
@@ -130,7 +139,7 @@ private final class SpeechInput {
                 continuation.resume(returning: status == .authorized)
             }
             #if DEBUG
-            if ProcessInfo.processInfo.arguments.contains("--speech-authorization-queue-fixture") {
+            if authorizationFixture {
                 DispatchQueue.global().async { complete(.denied) }
                 return
             }

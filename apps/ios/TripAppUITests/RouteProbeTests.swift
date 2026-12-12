@@ -37,7 +37,6 @@ final class RouteProbeTests: XCTestCase {
     @MainActor
     func testStartingRecordingHandlesOffMainSpeechAuthorizationWithoutExiting() {
         let app = XCUIApplication()
-        let alerts = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts
         app.launchArguments = ["--speech-authorization-queue-fixture"]
         app.launch()
 
@@ -47,12 +46,6 @@ final class RouteProbeTests: XCTestCase {
         XCTAssertTrue(start.waitForExistence(timeout: 5))
         start.tap()
 
-        let microphoneAlert = alerts.containing(.staticText, identifier: "用于录制你主动口述的旅行需求。").firstMatch
-        if microphoneAlert.waitForExistence(timeout: 5) {
-            let allow = microphoneAlert.buttons.matching(NSPredicate(format: "label IN %@", ["OK", "Allow"])).firstMatch
-            XCTAssertTrue(allow.exists)
-            allow.tap()
-        }
         let denied = app.staticTexts["语音识别权限未开启，可以继续输入文字。"]
         XCTAssertTrue(denied.waitForExistence(timeout: 8))
         XCTAssertEqual(app.state, .runningForeground)
