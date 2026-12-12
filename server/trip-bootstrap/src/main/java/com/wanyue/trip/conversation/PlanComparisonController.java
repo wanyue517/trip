@@ -33,15 +33,17 @@ class PlanComparisonController {
                                      @Valid @RequestBody Query query, HttpServletResponse response) {
         long owner = Long.parseLong(principal.getSubject());
         intents.confirmedDetails(owner, id);
-        if (query.strictBudget() && query.groupBudgetCny() == null) {
+        if (query.hasStrictBudget() && query.groupBudgetCny() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
         var report = PlanComparison.compare(Long.toString(id), jobs.comparisonBaselines(owner, id), null,
-            query.groupBudgetCny(), query.strictBudget());
+            query.groupBudgetCny(), query.hasStrictBudget());
         response.setHeader("Cache-Control", "no-store");
         return R.success(response.getHeader("X-Request-Id"), report);
     }
 
     record Query(@DecimalMin("0") @DecimalMax("10000000") @Digits(integer = 8, fraction = 2) BigDecimal groupBudgetCny,
-                 boolean strictBudget) {}
+                 Boolean strictBudget) {
+        boolean hasStrictBudget() { return Boolean.TRUE.equals(strictBudget); }
+    }
 }

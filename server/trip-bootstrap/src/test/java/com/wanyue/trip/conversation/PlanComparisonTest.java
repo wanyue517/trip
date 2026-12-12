@@ -1,13 +1,22 @@
 package com.wanyue.trip.conversation;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 import java.math.BigDecimal;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
 
 class PlanComparisonTest {
+    @Test
+    void acceptsAnEmptyComparisonRequestWithoutAStrictBudget() {
+        var query = JsonMapper.builder().build().readValue("{}", PlanComparisonController.Query.class);
+        assertNull(query.groupBudgetCny());
+        assertFalse(query.hasStrictBudget());
+    }
+
     @Test
     void usesTheSavedLegForDetourTotalsAndDeduplicatesLocationAliases() {
         var driving = baseline("1", AmapReferences.Mode.DRIVING, "起点", 10_000L, price(50, 70), false);
