@@ -48,6 +48,15 @@ final class RouteBudget {
         return Assessment.WITHIN_LIMIT;
     }
 
+    static Assessment assessGroup(Summary summary, BigDecimal cap, boolean strict) {
+        if (cap == null) { return Assessment.NO_LIMIT; }
+        var limit = new Limit(Scope.GROUP, cap, strict);
+        if (summary == null) { return Assessment.NEEDS_VERIFICATION; }
+        BigDecimal verifiedMinimum = summary.knownSubtotal() != null && !summary.estimated()
+            ? summary.knownSubtotal().min() : BigDecimal.ZERO;
+        return assessment(limit, cap, verifiedMinimum, summary.total(), summary.estimated());
+    }
+
     private static Range add(Range subtotal, Range line) {
         return subtotal == null ? line : new Range(subtotal.min().add(line.min()), subtotal.max().add(line.max()));
     }

@@ -71,6 +71,11 @@ struct BaselineResultView: View {
                 AppStateView(title: session.errorMessage ?? "请先登录旅行账号", icon: "person.crop.circle")
             } else if let route {
                 summary(route)
+                NavigationLink("评估顺路地点") {
+                    DetourReviewView(jobID: jobID, route: route, session: session)
+                }
+                .buttonStyle(AppActionStyle(variant: .secondary))
+                .disabled(session.isBusy)
                 ForEach(route.legs) { leg in segment(leg, stops: route.stops) }
             } else if loaded {
                 AppStateView(title: "暂无路线结果", icon: "map")

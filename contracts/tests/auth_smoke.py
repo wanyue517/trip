@@ -273,7 +273,27 @@ def verify_planning_jobs(first, other, draft_id, confirmed_id):
         assert [stop["name"] for stop in route["stops"]] == ["成都", "乐山大佛", "乐山"]
         assert route["mode"] == "DRIVING" and route["unknownLegCount"] == 2
         assert route["doorToDoorSeconds"] is None and route["totalPriceCny"] is None
-        print("Baseline worker persistence, fixed stop order and unknown estimates passed")
+        options_path = f"/planning/intents/{confirmed_id}/options"
+        call("POST", options_path, {}, expected=401)
+        call("POST", options_path, {}, token=other_token, expected=404)
+        call("POST", options_path, {"strictBudget": True}, token=token, expected=400)
+        call("POST", options_path, {"groupBudgetCny": -1}, token=token, expected=400)
+        comparison = call("POST", options_path, {"groupBudgetCny": 300, "strictBudget": True}, token=token)
+        assert comparison["intentId"] == confirmed_id and comparison["baselineCount"] == 1
+        assert comparison["excludedByBudget"] == 0 and len(comparison["options"]) == 1
+        option = comparison["options"][0]
+        assert option["sourceJobId"] == baseline["id"] and option["strategy"] == "REFERENCE_ONLY"
+        assert option["unknownLegs"] == 2 and option["inTransitSeconds"] is None
+        assert option["transportBudget"]["total"] is None and option["budgetAssessment"] == "NEEDS_VERIFICATION"
+        detours = {"candidates": ["成都", "峨眉山", "资阳"], "stayMinutes": 60, "lockedLegs": [0]}
+        call("POST", f"{baseline_path}/detours", detours, token=other_token, expected=404)
+        call("POST", f"{baseline_path}/detours", {**detours, "lockedLegs": [2]}, token=token, expected=400)
+        report = call("POST", f"{baseline_path}/detours", detours, token=token)
+        assert [item["status"] for item in report["proposals"]] == ["DUPLICATE", "EXCLUDED", "PLACE_UNRESOLVED"]
+        assert all(item["detourSeconds"] is None and item["indicativeScore"] is None
+                   for item in report["proposals"])
+        assert report["comparison"] == call("POST", options_path, {}, token=token)
+        print("Baseline worker, route comparison, ownership and unknown estimates passed")
 
 
 def main():

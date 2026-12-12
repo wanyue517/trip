@@ -104,6 +104,10 @@ struct TravelIntentReviewView: View {
                     Task { await confirm(snapshot.id) }
                 }
                 if snapshot.status == .confirmed && !hasChanges {
+                    NavigationLink("比较路线方案") {
+                        RouteComparisonView(intentID: snapshot.id, session: session)
+                    }
+                    .buttonStyle(AppActionStyle(variant: .secondary))
                     NavigationLink("查看规划任务") {
                         PlanningProgressView(intentID: snapshot.id, session: session)
                     }

@@ -2,6 +2,7 @@ package com.wanyue.trip.conversation;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -140,6 +141,22 @@ class PlanningJobs {
             SELECT id, payload_json FROM plan_candidate WHERE job_id = ? AND strategy = 'BASELINE' ORDER BY id
             """, (row, index) -> new BaselinePlan(row.getString("id"),
                 json.readValue(row.getString("payload_json"), BaselineRoutes.Route.class)), jobId);
+    }
+
+    List<PlanComparison.Baseline> comparisonBaselines(long ownerId, long intentId) {
+        var baselines = new ArrayList<PlanComparison.Baseline>();
+        for (Kind kind : List.of(Kind.BASELINE_DRIVING, Kind.BASELINE_RAIL)) {
+            baselines.addAll(db.query("""
+                SELECT j.id AS job_id, p.payload_json
+                  FROM planning_job j JOIN plan_candidate p ON p.job_id = j.id
+                 WHERE j.owner_id = ? AND j.intent_id = ? AND j.kind = ?
+                   AND j.state IN ('SUCCEEDED', 'PARTIAL') AND p.strategy = 'BASELINE'
+                 ORDER BY j.id DESC, p.id DESC LIMIT 1
+                """, (row, index) -> new PlanComparison.Baseline(row.getString("job_id"),
+                    json.readValue(row.getString("payload_json"), BaselineRoutes.Route.class)),
+                ownerId, intentId, kind.name()));
+        }
+        return baselines;
     }
 
     List<Event> events(long ownerId, long jobId, long after) {

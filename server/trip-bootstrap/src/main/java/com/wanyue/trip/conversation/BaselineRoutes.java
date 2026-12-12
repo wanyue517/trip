@@ -33,7 +33,7 @@ class BaselineRoutes {
             if (!active.getAsBoolean()) { return null; }
             String name = names.get(index);
             var location = resolved.computeIfAbsent(key(name), ignored -> references.resolve(name));
-            boolean excluded = index > 0 && intent.excluded().stream().anyMatch(blocked -> excluded(blocked, name, location.place()));
+            boolean excluded = index > 0 && isExcluded(intent, name, location.place());
             stops.add(new Stop(index, name, location.status(), location.place(), excluded));
         }
 
@@ -53,7 +53,7 @@ class BaselineRoutes {
         return new Route(mode, List.copyOf(stops), List.copyOf(legs), known, unknown == 0 ? known : null, unknown, null, budget);
     }
 
-    private Leg leg(AmapReferences.Mode mode, Stop from, Stop to) {
+    Leg leg(AmapReferences.Mode mode, Stop from, Stop to) {
         if (from.excluded() || to.excluded()) {
             return new Leg(from.order(), to.order(), LegStatus.EXCLUDED_STOP, null, null, null, null, null);
         }
@@ -73,6 +73,10 @@ class BaselineRoutes {
         int boarding = mode == AmapReferences.Mode.RAIL ? RAIL_BOARDING_SECONDS : 0;
         return new Leg(from.order(), to.order(), LegStatus.ESTIMATED, reference, access, egress, boarding,
             (long) provider + access + egress + boarding);
+    }
+
+    boolean isExcluded(IntentDetails intent, String name, AmapReferences.Place place) {
+        return intent.excluded().stream().anyMatch(blocked -> excluded(blocked, name, place));
     }
 
     private boolean excluded(String blocked, String name, AmapReferences.Place place) {

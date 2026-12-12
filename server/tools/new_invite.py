@@ -11,7 +11,7 @@ def main():
     if not 1 <= args.hours <= 168:
         parser.error("--hours must be between 1 and 168")
 
-    code = secrets.token_urlsafe(24)
+    code = f"{secrets.randbelow(1_000_000):06d}"
     digest = hashlib.sha256(code.encode()).hexdigest()
     invite_id = secrets.randbelow((1 << 63) - 1) + 1
     print(f"Invitation: {code}")

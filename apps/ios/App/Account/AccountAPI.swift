@@ -141,6 +141,16 @@ struct AccountAPI: Sendable {
         try await client.send(.get, path: ["api", "v1", "planning", "jobs", jobID, "plans"], bearerToken: accessToken)
     }
 
+    func evaluateDetours(jobID: String, query: DetourQuery, using accessToken: String) async throws -> DetourReport {
+        try await client.send(.post, path: ["api", "v1", "planning", "jobs", jobID, "detours"],
+                              body: JSONEncoder().encode(query), bearerToken: accessToken)
+    }
+
+    func comparePlans(intentID: String, query: PlanComparisonQuery, using accessToken: String) async throws -> RouteComparisonReport {
+        try await client.send(.post, path: ["api", "v1", "planning", "intents", intentID, "options"],
+                              body: JSONEncoder().encode(query), bearerToken: accessToken)
+    }
+
     func planningJob(id: String, using accessToken: String) async throws -> PlanningJob {
         try await client.send(.get, path: ["api", "v1", "planning", "jobs", id], bearerToken: accessToken)
     }

@@ -130,6 +130,92 @@ paths:
                                 route: {$ref: '#/components/schemas/BaselineRoute'}
         '401': {$ref: '#/components/responses/Error'}
         '404': {$ref: '#/components/responses/Error'}
+  /planning/jobs/{id}/detours:
+    parameters: [{$ref: '#/components/parameters/JobID'}]
+    post:
+      summary: Evaluate individual insertions into an owned baseline route
+      description: Each candidate is evaluated independently. The comparison can include one qualifying insertion. A result within the detour limit does not verify dates, availability, or cost.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [candidates, stayMinutes]
+              properties:
+                candidates:
+                  type: array
+                  minItems: 1
+                  maxItems: 8
+                  items: {type: string, minLength: 1, maxLength: 120}
+                stayMinutes: {type: integer, minimum: 15, maximum: 720}
+                lockedLegs:
+                  type: array
+                  maxItems: 11
+                  uniqueItems: true
+                  items: {type: integer, minimum: 0}
+      responses:
+        '200':
+          description: Independent estimates or reasons why a candidate remains unverified
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - properties:
+                      data:
+                        type: object
+                        required: [proposals, comparison]
+                        properties:
+                          proposals:
+                            type: array
+                            items: {$ref: '#/components/schemas/Detour'}
+                          comparison: {$ref: '#/components/schemas/RouteComparison'}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
+  /planning/intents/{id}/options:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {$ref: '#/components/schemas/ID'}
+    post:
+      summary: Compare saved baseline routes for an owned, confirmed intent
+      description: Returns up to three distinct route options. A strict cap excludes confirmed overruns. Unknown transport costs remain unverified.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                groupBudgetCny: {type: [number, 'null'], minimum: 0, maximum: 10000000, multipleOf: 0.01}
+                strictBudget: {type: boolean, default: false}
+              if:
+                required: [strictBudget]
+                properties:
+                  strictBudget: {const: true}
+              then:
+                required: [groupBudgetCny]
+                properties:
+                  groupBudgetCny: {type: number}
+      responses:
+        '200':
+          description: Saved route options or an empty result with exclusion counts
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - properties:
+                      data: {$ref: '#/components/schemas/RouteComparison'}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
 components:
   securitySchemes:
     bearer: {type: http, scheme: bearer, bearerFormat: JWT}
@@ -140,6 +226,70 @@ components:
       required: true
       schema: {$ref: '#/components/schemas/ID'}
   schemas:
+    RouteComparison:
+      type: object
+      required: [intentId, groupBudgetCny, strictBudget, baselineCount, excludedByIntent, excludedByBudget, options]
+      properties:
+        intentId: {$ref: '#/components/schemas/ID'}
+        groupBudgetCny: {type: [number, 'null'], minimum: 0}
+        strictBudget: {type: boolean}
+        baselineCount: {type: integer, minimum: 0, maximum: 2}
+        excludedByIntent: {type: integer, minimum: 0}
+        excludedByBudget: {type: integer, minimum: 0}
+        options:
+          type: array
+          maxItems: 3
+          items: {$ref: '#/components/schemas/RouteOption'}
+    RouteOption:
+      type: object
+      required: [strategy, sourceJobId, mode, orderedStops, inTransitSeconds, knownTravelSeconds, unknownLegs, addedStayMinutes, timeIncludingAddedStaySeconds, insertedPlace, transportBudget, budgetAssessment]
+      properties:
+        strategy: {enum: [EFFICIENCY, BUDGET, DETOUR, ALTERNATIVE_MODE, REFERENCE_ONLY]}
+        sourceJobId: {$ref: '#/components/schemas/ID'}
+        mode: {enum: [DRIVING, RAIL]}
+        orderedStops:
+          type: array
+          minItems: 2
+          items: {type: string}
+        inTransitSeconds: {$ref: '#/components/schemas/OptionalSeconds'}
+        knownTravelSeconds: {$ref: '#/components/schemas/OptionalSeconds'}
+        unknownLegs: {type: integer, minimum: 0}
+        addedStayMinutes: {type: integer, minimum: 0}
+        timeIncludingAddedStaySeconds: {$ref: '#/components/schemas/OptionalSeconds'}
+        insertedPlace: {type: [string, 'null']}
+        transportBudget:
+          oneOf:
+            - $ref: '#/components/schemas/BudgetSummary'
+            - type: 'null'
+        budgetAssessment: {$ref: '#/components/schemas/BudgetAssessment'}
+    Detour:
+      type: object
+      required: [name, status, stayMinutes, scoredDimensions]
+      properties:
+        name: {type: string}
+        status:
+          enum: [WITHIN_DETOUR_LIMIT, OVER_DETOUR_LIMIT, DUPLICATE, EXCLUDED, PLACE_UNRESOLVED, OUTSIDE_CORRIDOR, LOCKED, BASELINE_UNVERIFIED, TRANSPORT_UNVERIFIED, QUERY_LIMIT]
+        place:
+          oneOf:
+            - $ref: 'references.openapi.yaml#/components/schemas/Place'
+            - type: 'null'
+        from: {type: [integer, 'null'], minimum: 0}
+        to: {type: [integer, 'null'], minimum: 1}
+        corridorKm: {type: [number, 'null'], minimum: 0}
+        baselineSeconds: {$ref: '#/components/schemas/OptionalSeconds'}
+        insertedSeconds: {$ref: '#/components/schemas/OptionalSeconds'}
+        detourSeconds: {type: [integer, 'null']}
+        stayMinutes: {type: integer, minimum: 15, maximum: 720}
+        extraWithStaySeconds: {type: [integer, 'null']}
+        indicativeScore: {type: [integer, 'null'], minimum: 0, maximum: 100}
+        scoredDimensions: {type: integer, minimum: 0, maximum: 1}
+        baselineReference: {$ref: '#/components/schemas/OptionalTransportReference'}
+        firstReference: {$ref: '#/components/schemas/OptionalTransportReference'}
+        secondReference: {$ref: '#/components/schemas/OptionalTransportReference'}
+    OptionalTransportReference:
+      oneOf:
+        - $ref: 'references.openapi.yaml#/components/schemas/Transport'
+        - type: 'null'
     ID: {type: string, pattern: '^[1-9][0-9]{0,18}$'}
     Kind: {type: string, enum: [PREPARE, BASELINE_DRIVING, BASELINE_RAIL]}
     Envelope:
@@ -225,7 +375,8 @@ components:
               quantityMissing: {type: boolean}
         estimated: {type: boolean}
         groupLimit: {type: [number, 'null'], minimum: 0}
-        assessment: {enum: [NO_LIMIT, WITHIN_LIMIT, ESTIMATED_WITHIN_LIMIT, EXCEEDS_LIMIT, NEEDS_VERIFICATION]}
+        assessment: {$ref: '#/components/schemas/BudgetAssessment'}
+    BudgetAssessment: {enum: [NO_LIMIT, WITHIN_LIMIT, ESTIMATED_WITHIN_LIMIT, EXCEEDS_LIMIT, NEEDS_VERIFICATION]}
     OptionalMoneyRange:
       oneOf:
         - type: 'null'
