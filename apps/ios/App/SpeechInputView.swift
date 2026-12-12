@@ -41,7 +41,6 @@ struct SpeechInputView: View {
                     Button("停止并转写", systemImage: "stop.circle") {
                         input.transcribe()
                     }
-                    .accessibilityIdentifier("speech-recording-outcome")
                 case .transcribing:
                     ProgressView("正在转写")
                 }
@@ -50,7 +49,6 @@ struct SpeechInputView: View {
                 }
                 if let message = input.message {
                     Text(message)
-                        .accessibilityIdentifier("speech-recording-outcome")
                 }
             }
             if let onUseText {
@@ -128,9 +126,16 @@ private final class SpeechInput {
         }
         let speechAllowed = await withCheckedContinuation { continuation in
             // Speech can invoke this callback off the main queue. Resuming the task returns to the main actor.
-            SFSpeechRecognizer.requestAuthorization { @Sendable status in
+            let complete: @Sendable (SFSpeechRecognizerAuthorizationStatus) -> Void = { status in
                 continuation.resume(returning: status == .authorized)
             }
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("--speech-authorization-queue-fixture") {
+                DispatchQueue.global().async { complete(.denied) }
+                return
+            }
+            #endif
+            SFSpeechRecognizer.requestAuthorization(complete)
         }
         guard attempt == currentAttempt else { return }
         guard speechAllowed else {

@@ -34,9 +34,10 @@ final class RouteProbeTests: XCTestCase {
     }
 
     @MainActor
-    func testStartingRecordingHandlesSystemPermissionsWithoutExiting() {
+    func testStartingRecordingHandlesOffMainSpeechAuthorizationWithoutExiting() {
         let app = XCUIApplication()
         let alerts = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts
+        app.launchArguments = ["--speech-authorization-queue-fixture"]
         app.launch()
 
         openDiagnostics(app)
@@ -51,15 +52,8 @@ final class RouteProbeTests: XCTestCase {
             XCTAssertTrue(allow.exists)
             allow.tap()
         }
-        let speechAlert = alerts.containing(.staticText, identifier: "用于在设备上将录音转写为可编辑的文字。").firstMatch
-        if speechAlert.waitForExistence(timeout: 5) {
-            speechAlert.buttons.firstMatch.tap()
-        }
-
-        let outcome = app.descendants(matching: .any).matching(identifier: "speech-recording-outcome").firstMatch
-        XCTAssertTrue(outcome.waitForExistence(timeout: 8))
-        XCTAssertFalse(app.staticTexts["麦克风权限未开启，可以继续输入文字。"].exists)
-        XCTAssertFalse(app.staticTexts["此安装缺少录音或语音识别权限说明，可以继续输入文字。"].exists)
+        let denied = app.staticTexts["语音识别权限未开启，可以继续输入文字。"]
+        XCTAssertTrue(denied.waitForExistence(timeout: 8))
         XCTAssertEqual(app.state, .runningForeground)
         XCTAssertTrue(app.textViews["speech-input-draft"].exists)
     }
