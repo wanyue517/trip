@@ -14,12 +14,12 @@ struct TripShell: View {
             NavigationStack {
                 Group {
                     if account.user != nil {
-                        TravelHistoryView(session: account)
+                        SavedTripsView(session: account, active: tab == .planning)
                             .id(draftOwner)
                     } else {
                         AppScaffold {
                             AppHeader(title: "行程")
-                            AppStateView(title: "登录后查看旅行会话", icon: "person.crop.circle")
+                            AppStateView(title: "登录后查看保存的行程", icon: "person.crop.circle")
                             NavigationLink("账号与登录") { AccountView(session: account) }
                                 .buttonStyle(AppActionStyle())
                         }
@@ -99,11 +99,14 @@ private struct HomeTab: View {
     @Binding var tab: TripTab
     @State private var incomingDraft: String?
     @State private var requiresAccount = false
+    @State private var showsHistory = false
 
     var body: some View {
         NavigationStack {
             HomeView(ownerID: ownerID, localStore: localStore, session: session,
-                     openHistory: { tab = .planning },
+                     openHistory: {
+                         if session.user == nil { requiresAccount = true } else { showsHistory = true }
+                     },
                      signIn: { text in
                          incomingDraft = text.isEmpty ? nil : text
                          requiresAccount = true
@@ -111,6 +114,7 @@ private struct HomeTab: View {
                 .id(ownerID)
                 .toolbar(.hidden, for: .navigationBar)
                 .safeAreaInset(edge: .bottom, spacing: 0) { AppTabBar(selection: $tab) }
+                .navigationDestination(isPresented: $showsHistory) { TravelHistoryView(session: session) }
         }
         .sheet(isPresented: $requiresAccount) {
             NavigationStack { AccountView(session: session) }

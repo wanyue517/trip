@@ -8,6 +8,7 @@ struct BaselinePlans: Decodable, Sendable {
     }
 
     struct Route: Decodable, Sendable {
+        let mode: RouteComparisonReport.Option.Mode
         let stops: [Stop]
         let legs: [Leg]
         let knownTravelSeconds: Int?
@@ -17,6 +18,7 @@ struct BaselinePlans: Decodable, Sendable {
     }
 
     struct TransportBudget: Decodable, Sendable {
+        let total: RouteComparisonReport.Budget.PriceRange?
         let missing: [Gap]
         struct Gap: Decodable, Sendable {
             let priceMissing: Bool
@@ -70,10 +72,10 @@ struct BaselineResultView: View {
             if session.user == nil {
                 AppStateView(title: session.errorMessage ?? "请先登录旅行账号", icon: "person.crop.circle")
             } else if let route {
-                summary(route)
+                AppCard { BaselineRouteSummary(route: route) }
                 RouteSchematic(title: "城际路线地图", stops: route.stops.map(\.name))
                 AppSection(title: "城际分段与城市停留") {
-                    ForEach(route.legs) { leg in segment(leg, stops: route.stops) }
+                    ForEach(route.legs) { leg in BaselineRouteSegment(leg: leg, stops: route.stops) }
                 }
             } else if loaded {
                 AppStateView(title: "暂无路线结果", icon: "map")
@@ -88,38 +90,62 @@ struct BaselineResultView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
         .safeAreaInset(edge: .bottom) {
-            if let route {
-                NavigationLink("评估顺路地点") { DetourReviewView(jobID: jobID, route: route, session: session) }
-                    .buttonStyle(AppActionStyle())
-                    .disabled(session.isBusy)
-                    .padding(TripTheme.Space.medium)
-                    .background(TripTheme.Palette.surface)
+            if let route, session.user != nil {
+                VStack(spacing: TripTheme.Space.small) {
+                    if !route.stops.contains(where: \.excluded) {
+                        SaveTripButton(jobID: jobID, session: session)
+                    }
+                    NavigationLink("评估顺路地点") { DetourReviewView(jobID: jobID, route: route, session: session) }
+                        .buttonStyle(AppActionStyle(variant: .secondary))
+                }
+                .padding(TripTheme.Space.medium)
+                .background(TripTheme.Palette.surface)
             }
         }
         .task { if !loaded { await load() } }
     }
 
-    private func summary(_ route: BaselinePlans.Route) -> some View {
-        AppCard {
-            VStack(alignment: .leading, spacing: TripTheme.Space.small) {
-                AppText(route.stops.map(\.name).joined(separator: " → "), role: .section)
-                if let total = route.doorToDoorSeconds {
-                    AppText("门到门总耗时约 \(minutes(total))")
-                } else {
-                    AppText("\(route.unknownLegCount) 段耗时待核实")
-                    if let subtotal = route.knownTravelSeconds { AppText("已估算分段小计约 \(minutes(subtotal))") }
-                }
-                if let missing = route.transportBudget?.missing.filter(\.priceMissing).count, missing > 0 {
-                    AppText("\(missing) 段交通费用待核实。", role: .caption, color: TripTheme.Palette.secondaryText)
-                } else if route.transportBudget == nil {
-                    AppText("交通费用待核实。", role: .caption, color: TripTheme.Palette.secondaryText)
-                }
-                AppText("停留时长和出行日期的班次待核实。", role: .caption, color: TripTheme.Palette.secondaryText)
+    private func load() async {
+        if let response = await session.authorized({ api, token in
+            try await api.baselinePlans(jobID: jobID, using: token)
+        }) {
+            route = response.list.first?.route
+            loaded = true
+        }
+    }
+}
+
+struct BaselineRouteSummary: View {
+    let route: BaselinePlans.Route
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: TripTheme.Space.small) {
+            AppText(route.stops.map(\.name).joined(separator: " → "), role: .section)
+            if let total = route.doorToDoorSeconds {
+                AppText("门到门总耗时约 \(routeDuration(total))")
+            } else {
+                AppText("\(route.unknownLegCount) 段耗时待核实")
+                if let subtotal = route.knownTravelSeconds { AppText("已估算分段小计约 \(routeDuration(subtotal))") }
+            }
+            if let total = route.transportBudget?.total {
+                AppText("交通费用参考 \(total.yuan)", role: .caption, color: TripTheme.Palette.secondaryText)
+            } else if let missing = route.transportBudget?.missing.filter(\.priceMissing).count, missing > 0 {
+                AppText("\(missing) 段交通费用待核实。", role: .caption, color: TripTheme.Palette.secondaryText)
+            } else {
+                AppText("交通费用待核实。", role: .caption, color: TripTheme.Palette.secondaryText)
+            }
+            if route.mode == .rail {
+                AppText("出行日期的班次待核实。", role: .caption, color: TripTheme.Palette.secondaryText)
             }
         }
     }
+}
 
-    private func segment(_ leg: BaselinePlans.Leg, stops: [BaselinePlans.Stop]) -> some View {
+struct BaselineRouteSegment: View {
+    let leg: BaselinePlans.Leg
+    let stops: [BaselinePlans.Stop]
+
+    var body: some View {
         AppCard {
             VStack(alignment: .leading, spacing: TripTheme.Space.small) {
                 if stops.indices.contains(leg.from), stops.indices.contains(leg.to) {
@@ -149,15 +175,6 @@ struct BaselineResultView: View {
     }
 
     private func minutes(_ seconds: Int) -> String { "\((seconds + 59) / 60) 分钟" }
-
-    private func load() async {
-        if let response = await session.authorized({ api, token in
-            try await api.baselinePlans(jobID: jobID, using: token)
-        }) {
-            route = response.list.first?.route
-            loaded = true
-        }
-    }
 }
 
 struct RouteSchematic: View {

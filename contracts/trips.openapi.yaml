@@ -1,0 +1,118 @@
+openapi: 3.1.0
+info:
+  title: Trip App saved trips
+  version: 1.0.0
+servers:
+  - url: http://127.0.0.1:8080
+security:
+  - bearerAuth: []
+paths:
+  /api/v1/trips:
+    post:
+      summary: Save an owned baseline route as a trip draft
+      description: Repeating the request for the same source job returns the existing trip, including concurrent submissions.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sourceJobId]
+              properties:
+                sourceJobId: {type: integer, format: int64, minimum: 1}
+      responses:
+        '200': {$ref: '#/components/responses/Trip'}
+        '400': {description: Invalid source job ID}
+        '401': {description: Authentication required}
+        '404': {description: Source job unavailable to the current account}
+        '409': {description: Source job is unfinished or has no baseline result}
+        '422': {description: The saved baseline conflicts with or fails validation against its travel intent}
+    get:
+      summary: List trips for the current account
+      parameters:
+        - name: cursor
+          in: query
+          description: Provide nextCursor from the previous page to read older trips.
+          schema: {$ref: '#/components/schemas/ID'}
+      responses:
+        '200':
+          description: Up to 20 trips, most recently created first
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Success'
+                  - properties:
+                      data:
+                        type: object
+                        required: [list, nextCursor]
+                        properties:
+                          list:
+                            type: array
+                            maxItems: 20
+                            items: {$ref: '#/components/schemas/Summary'}
+                          nextCursor:
+                            oneOf:
+                              - $ref: '#/components/schemas/ID'
+                              - type: 'null'
+        '400': {description: Invalid cursor}
+        '401': {description: Authentication required}
+  /api/v1/trips/{id}:
+    get:
+      summary: Read the current version of an owned trip
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {$ref: '#/components/schemas/ID'}
+      responses:
+        '200': {$ref: '#/components/responses/Trip'}
+        '401': {description: Authentication required}
+        '404': {description: Trip unavailable to the current account}
+components:
+  securitySchemes:
+    bearerAuth: {type: http, scheme: bearer, bearerFormat: JWT}
+  schemas:
+    ID: {type: string, pattern: '^[1-9][0-9]{0,18}$'}
+    Success:
+      type: object
+      required: [code, message, requestId, data]
+      properties:
+        code: {const: 0}
+        message: {const: ok}
+        requestId: {type: string, format: uuid}
+    Summary:
+      type: object
+      required: [id, title, state, timezone, startDate, endDate, version]
+      properties:
+        id: {$ref: '#/components/schemas/ID'}
+        title: {type: string}
+        state: {type: string}
+        timezone: {type: string}
+        startDate: {type: [string, 'null'], format: date}
+        endDate: {type: [string, 'null'], format: date}
+        version: {type: integer, minimum: 0}
+    Snapshot:
+      type: object
+      required: [intent, route]
+      properties:
+        intent: {$ref: 'schemas/travel-intent.schema.json'}
+        route: {$ref: 'planning.openapi.yaml#/components/schemas/BaselineRoute'}
+  responses:
+    Trip:
+      description: Trip summary and current route snapshot, if available
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Success'
+              - properties:
+                  data:
+                    type: object
+                    required: [summary, snapshot]
+                    properties:
+                      summary: {$ref: '#/components/schemas/Summary'}
+                      snapshot:
+                        oneOf:
+                          - $ref: '#/components/schemas/Snapshot'
+                          - type: 'null'

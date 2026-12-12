@@ -38,6 +38,10 @@ struct ConversationRouteCards: View {
                                     color: TripTheme.Palette.secondaryText)
                             NavigationLink("查看路线") { BaselineResultView(jobID: option.sourceJobId, session: session) }
                                 .buttonStyle(AppActionStyle(variant: .secondary))
+                            if option.insertedPlace == nil {
+                                SaveTripButton(jobID: option.sourceJobId, session: session)
+                                    .id(option.sourceJobId)
+                            }
                         }
                     }
                 }

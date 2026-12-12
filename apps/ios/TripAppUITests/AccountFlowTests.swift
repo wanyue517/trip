@@ -35,6 +35,8 @@ final class AccountFlowTests: XCTestCase {
         guard registerFixture(in: app) else { return }
         app.navigationBars.buttons.firstMatch.tap()
         app.buttons["行程"].tap()
+        XCTAssertTrue(app.staticTexts["还没有保存的行程"].waitForExistence(timeout: 8))
+        app.buttons["规划会话"].tap()
         let item = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "周末旅行测试")).firstMatch
         XCTAssertTrue(item.waitForExistence(timeout: 8))
         item.tap()

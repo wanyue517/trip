@@ -278,19 +278,10 @@ struct RouteComparisonView: View {
         if let result = initialReport ?? report, !result.options.isEmpty {
             let option = result.options[min(selectedOption, result.options.count - 1)]
             if option.insertedPlace == nil {
-                HStack(spacing: TripTheme.Space.medium) {
-                    VStack(alignment: .leading, spacing: TripTheme.Space.xs) {
-                        AppText(option.strategy.title, role: .caption)
-                        AppText(option.transportBudget?.total?.yuan ?? "交通费用待核实", role: .caption,
-                                color: TripTheme.Palette.secondaryText)
-                    }
-                    NavigationLink("查看路线详情") {
-                        BaselineResultView(jobID: option.sourceJobId, session: session)
-                    }
-                    .buttonStyle(AppActionStyle())
-                }
-                .padding(TripTheme.Space.medium)
-                .background(TripTheme.Palette.surface)
+                SaveTripButton(jobID: option.sourceJobId, session: session)
+                    .id(option.sourceJobId)
+                    .padding(TripTheme.Space.medium)
+                    .background(TripTheme.Palette.surface)
             }
         }
     }
@@ -351,6 +342,10 @@ struct RouteComparisonView: View {
                     AppTag(text: title, positive: option.budgetAssessment == .within)
                 }
                 if let focus { AppText(focus.label, role: .caption, color: TripTheme.Palette.secondaryText) }
+                if option.insertedPlace == nil {
+                    NavigationLink("查看路线详情") { BaselineResultView(jobID: option.sourceJobId, session: session) }
+                        .buttonStyle(AppActionStyle(variant: .secondary))
+                }
             }
         }
     }

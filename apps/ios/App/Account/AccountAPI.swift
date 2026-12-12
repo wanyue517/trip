@@ -148,6 +148,22 @@ struct AccountAPI: Sendable {
         try await client.send(.get, path: ["api", "v1", "planning", "jobs", jobID, "plans"], bearerToken: accessToken)
     }
 
+    func saveTrip(sourceJobID: String, using accessToken: String) async throws -> SavedTrip {
+        guard let job = Int64(sourceJobID) else { throw IntentRequestError.invalid }
+        return try await client.send(.post, path: ["api", "v1", "trips"],
+                                     body: JSONEncoder().encode(SaveTripBody(sourceJobId: job)), bearerToken: accessToken)
+    }
+
+    func savedTrips(cursor: String?, using accessToken: String) async throws -> SavedTrip.Page {
+        try await client.send(.get, path: ["api", "v1", "trips"],
+                              query: cursor.map { [URLQueryItem(name: "cursor", value: $0)] } ?? [],
+                              bearerToken: accessToken)
+    }
+
+    func savedTrip(id: String, using accessToken: String) async throws -> SavedTrip {
+        try await client.send(.get, path: ["api", "v1", "trips", id], bearerToken: accessToken)
+    }
+
     func evaluateDetours(jobID: String, query: DetourQuery, using accessToken: String) async throws -> DetourReport {
         try await client.send(.post, path: ["api", "v1", "planning", "jobs", jobID, "detours"],
                               body: JSONEncoder().encode(query), bearerToken: accessToken)
@@ -269,6 +285,7 @@ struct AccountAPI: Sendable {
     private struct NewConversation: Encodable { let title: String; let firstMessage: String }
     private struct NewMessage: Encodable { let clientMessageId: UUID; let content: String }
     private struct GuideRequest: Encodable { let messageId: String?; let timeZone: String }
+    private struct SaveTripBody: Encodable { let sourceJobId: Int64 }
     private struct PlanningSubmission: Encodable {
         let intentId: String
         let kind: PlanningJobKind

@@ -37,6 +37,10 @@ enum AccountFixture {
                 TravelConversation(id: "81", title: "周末旅行测试", updatedAt: "2027-01-12T00:00:00Z"),
             ], nextCursor: nil)
             return try response(url, status: authorized ? 200 : 401, data: authorized ? page : nil)
+        case ("GET", "/api/v1/trips"):
+            let authorized = request.value(forHTTPHeaderField: "Authorization") == "Bearer fixture-renewed-access"
+            let page = ConversationPage<String>(list: [], nextCursor: nil)
+            return try response(url, status: authorized ? 200 : 401, data: authorized ? page : nil)
         case ("GET", "/api/v1/ai/conversations/81/messages"):
             let authorized = request.value(forHTTPHeaderField: "Authorization") == "Bearer fixture-renewed-access"
             let page = ConversationPage<TravelMessage>(list: [], nextCursor: nil)

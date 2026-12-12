@@ -373,6 +373,43 @@ def verify_conversation_guide(first, other):
     history = call("GET", f"{path}/messages", token=token)["list"]
     assert [message["role"] for message in reversed(history)] == ["user", "assistant"] * 3
     print("Conversation guide questions, persisted replies, ownership, replay and automatic rail planning passed")
+    return batch["rail"]["id"]
+
+
+def verify_saved_trips(first, other, job_id):
+    token, other_token = first["accessToken"], other["accessToken"]
+    call("GET", "/trips", expected=401)
+    assert call("GET", "/trips", token=token)["list"] == []
+    call("POST", "/trips", {}, token=token, expected=400)
+    body = {"sourceJobId": int(job_id)}
+    call("POST", "/trips", body, token=other_token, expected=404)
+
+    job_path = f"/planning/jobs/{job_id}"
+    deadline = monotonic() + 30
+    while True:
+        job = call("GET", job_path, token=token)
+        if job["state"] not in {"QUEUED", "RUNNING"}:
+            break
+        assert monotonic() < deadline, job
+        sleep(0.2)
+    assert job["state"] in {"SUCCEEDED", "PARTIAL"}, job
+    route = call("GET", f"{job_path}/plans", token=token)["list"][0]["route"]
+
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        results = list(workers.map(lambda _: call("POST", "/trips", body, token=token), range(2)))
+    saved = results[0]
+    assert saved == results[1]
+    summary = saved["summary"]
+    assert summary["title"] == "乐山之旅" and summary["state"] == "DRAFT" and summary["version"] == 1
+    assert saved["snapshot"]["route"] == route
+    assert saved["snapshot"]["intent"]["days"] == 2
+    path = f"/trips/{summary['id']}"
+    assert call("GET", path, token=token) == saved
+    assert call("GET", "/trips", token=token) == {"list": [summary], "nextCursor": None}
+    assert call("GET", f"/trips?cursor={summary['id']}", token=token)["list"] == []
+    assert call("GET", "/trips", token=other_token)["list"] == []
+    call("GET", path, token=other_token, expected=404)
+    print("Saved trip creation, concurrent replay, account isolation, list and snapshot read passed")
 
 
 def main():
@@ -398,7 +435,8 @@ def main():
     if not os.environ.get("AMAP_WEB_KEY", "").strip():
         verify_baseline_batch(first, other)
         if not os.environ.get("TRIP_MODEL_ENDPOINT", "").strip():
-            verify_conversation_guide(first, other)
+            job_id = verify_conversation_guide(first, other)
+            verify_saved_trips(first, other, job_id)
     call("POST", "/auth/login", {"username": user["username"], "password": "invalid"}, expected=401)
     login = call("POST", "/auth/login", {"username": user["username"].upper(), "password": PASSWORD})
     assert login["user"] == user
