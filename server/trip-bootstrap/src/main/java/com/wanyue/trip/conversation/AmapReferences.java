@@ -110,7 +110,7 @@ class AmapReferences {
         return candidates.values().stream().filter(place -> matches(input, place)).toList();
     }
 
-    boolean matches(String input, Place place) {
+    static boolean matches(String input, Place place) {
         String expected = fold(input);
         String name = fold(place.name());
         if (expected.equals(name)) { return true; }
@@ -237,11 +237,11 @@ class AmapReferences {
         return node.asString().strip();
     }
 
-    private String fold(String value) {
+    private static String fold(String value) {
         return value == null ? "" : value.strip().replaceAll("\\s+", "").toLowerCase(Locale.ROOT);
     }
 
-    private String admin(String value) { return value.replaceFirst("[省市区县]$", ""); }
+    private static String admin(String value) { return value.replaceFirst("[省市区县]$", ""); }
 
     private boolean municipality(String value) {
         return "北京市".equals(value) || "上海市".equals(value) || "天津市".equals(value) || "重庆市".equals(value);

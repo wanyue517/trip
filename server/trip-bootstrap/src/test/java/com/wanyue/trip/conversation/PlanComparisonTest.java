@@ -3,8 +3,10 @@ package com.wanyue.trip.conversation;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
@@ -69,6 +71,60 @@ class PlanComparisonTest {
         assertEquals(RouteBudget.Assessment.NEEDS_VERIFICATION, option.budgetAssessment());
         assertNull(option.inTransitSeconds());
         assertEquals(1, option.unknownLegs());
+    }
+
+    @Test
+    void retainsAUsableRouteWhenAnotherSavedRouteIsInvalid() {
+        var valid = baseline("2", AmapReferences.Mode.DRIVING, "起点", 6000L, null, false);
+        var invalid = new PlanComparison.Baseline("1", null);
+        var report = PlanComparison.compare("10", List.of(invalid, valid), null, null, false);
+        assertEquals(PlanComparison.ResultState.PARTIAL, report.state());
+        assertEquals(1, report.discardedInvalid());
+        assertEquals(List.of("2"), report.options().stream().map(PlanComparison.Option::sourceJobId).toList());
+        assertEquals(PlanComparison.ResultState.EMPTY,
+            PlanComparison.compare("10", List.of(invalid), null, null, false).state());
+    }
+
+    @Test
+    void verifiesConfirmedStopsAndDoesNotConvertMissingDurationsToZero() {
+        var intent = new IntentDetails("起点", "终点", null, null, 2, List.of(), List.of());
+        var mode = AmapReferences.Mode.DRIVING;
+        var stops = List.of(
+            new BaselineRoutes.Stop(0, "起点", AmapReferences.PlaceStatus.PROVIDER_NOT_CONFIGURED, null, false),
+            new BaselineRoutes.Stop(1, "终点", AmapReferences.PlaceStatus.PROVIDER_NOT_CONFIGURED, null, false));
+        var legs = List.of(new BaselineRoutes.Leg(0, 1, BaselineRoutes.LegStatus.PLACE_UNRESOLVED,
+            null, null, null, null, null));
+        assertTrue(PlanValidation.baseline(new BaselineRoutes.Route(mode, stops, legs, null, null, 1, null, null), intent, mode));
+        assertFalse(PlanValidation.baseline(new BaselineRoutes.Route(mode, stops, legs, 0L, 0L, 0, null, null), intent, mode));
+        var reversed = List.of(stops.get(1), stops.get(0));
+        assertFalse(PlanValidation.baseline(new BaselineRoutes.Route(mode, reversed, legs, null, null, 1, null, null), intent, mode));
+    }
+
+    @Test
+    void repairsOneUnsupportedModelFocusThenAcceptsOnlyEvidenceBackedNotes() {
+        var json = JsonMapper.builder().build();
+        var fact = new PlanNarrative.Fact("O1", PlanComparison.Strategy.REFERENCE_ONLY, AmapReferences.Mode.RAIL,
+            null, 1, null, List.of(PlanNarrative.Focus.UNVERIFIED));
+        var attempts = new ArrayList<Boolean>();
+        var result = PlanNarrative.request(List.of(fact), repair -> {
+            attempts.add(repair);
+            String focus = repair ? "UNVERIFIED" : "TRANSPORT_BUDGET";
+            return json.readTree("{\"notes\":[{\"optionId\":\"O1\",\"focus\":\"" + focus + "\"}]}");
+        });
+        assertEquals(List.of(false, true), attempts);
+        assertEquals(PlanNarrative.Status.AVAILABLE, result.status());
+        assertEquals(List.of(new PlanNarrative.Note("O1", PlanNarrative.Focus.UNVERIFIED)), result.notes());
+
+        attempts.clear();
+        var invalid = PlanNarrative.request(List.of(fact), repair -> {
+            attempts.add(repair);
+            return json.readTree("""
+                {"notes":[{"optionId":"O2","focus":"UNVERIFIED"}]}
+                """);
+        });
+        assertEquals(List.of(false, true), attempts);
+        assertEquals(PlanNarrative.Status.INVALID_OUTPUT, invalid.status());
+        assertEquals(List.of(), invalid.notes());
     }
 
     private static PlanComparison.Baseline baseline(String jobId, AmapReferences.Mode mode, String origin,

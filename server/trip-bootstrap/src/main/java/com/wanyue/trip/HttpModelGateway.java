@@ -30,6 +30,18 @@ public final class HttpModelGateway {
         this.client = HttpClient.newBuilder().connectTimeout(timeout).build();
     }
 
+    public static HttpModelGateway configured(String endpoint, String model, String key, Duration timeout) {
+        if (endpoint.isBlank() || model.isBlank() || key.isBlank()) { return null; }
+        try {
+            URI uri = URI.create(endpoint.strip());
+            if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null
+                || uri.getUserInfo() != null || uri.getFragment() != null) { return null; }
+            return new HttpModelGateway(uri, model.strip(), key.strip(), timeout);
+        } catch (IllegalArgumentException invalidEndpoint) {
+            return null;
+        }
+    }
+
     Intent generate(String travelRequest, JsonNode schema) throws InterruptedException {
         JsonNode intent = complete("Extract the destination and number of days.", travelRequest, "poc_intent", schema);
         JsonNode destination = intent.path("destination");

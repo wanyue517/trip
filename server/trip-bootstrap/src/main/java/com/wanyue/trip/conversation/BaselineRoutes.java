@@ -75,20 +75,20 @@ class BaselineRoutes {
             (long) provider + access + egress + boarding);
     }
 
-    boolean isExcluded(IntentDetails intent, String name, AmapReferences.Place place) {
+    static boolean isExcluded(IntentDetails intent, String name, AmapReferences.Place place) {
         return intent.excluded().stream().anyMatch(blocked -> excluded(blocked, name, place));
     }
 
-    private boolean excluded(String blocked, String name, AmapReferences.Place place) {
+    private static boolean excluded(String blocked, String name, AmapReferences.Place place) {
         if (key(blocked).equals(key(name))) { return true; }
         if (place == null) { return false; }
         String target = administrativeKey(blocked);
-        return references.matches(blocked, place) || java.util.stream.Stream.of(place.city(), place.province(), place.district())
-            .filter(java.util.Objects::nonNull).map(this::administrativeKey).anyMatch(target::equals);
+        return AmapReferences.matches(blocked, place) || java.util.stream.Stream.of(place.city(), place.province(), place.district())
+            .filter(java.util.Objects::nonNull).map(BaselineRoutes::administrativeKey).anyMatch(target::equals);
     }
 
-    private String administrativeKey(String name) { return key(name).replaceFirst("[省市区县]$", ""); }
-    private String key(String name) { return name.strip().replaceAll("\\s+", "").toLowerCase(Locale.ROOT); }
+    private static String administrativeKey(String name) { return key(name).replaceFirst("[省市区县]$", ""); }
+    private static String key(String name) { return name.strip().replaceAll("\\s+", "").toLowerCase(Locale.ROOT); }
 
     enum LegStatus { ESTIMATED, SAME_LOCATION, PLACE_UNRESOLVED, EXCLUDED_STOP, DURATION_UNVERIFIED }
     record Stop(int order, String name, AmapReferences.PlaceStatus resolution, AmapReferences.Place place, boolean excluded) {}

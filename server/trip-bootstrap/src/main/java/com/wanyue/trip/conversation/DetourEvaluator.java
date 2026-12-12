@@ -51,14 +51,14 @@ class DetourEvaluator {
     private Proposal evaluateOne(BaselineRoutes.Route route, IntentDetails intent, String name, int stayMinutes,
                                  Set<Integer> lockedLegs, BooleanSupplier active, Set<AmapReferences.Coordinate> used,
                                  Map<Integer, BaselineRoutes.Leg> originalLegs) {
-        if (baselines.isExcluded(intent, name, null)) {
+        if (BaselineRoutes.isExcluded(intent, name, null)) {
             return Proposal.pending(name, stayMinutes, Status.EXCLUDED, null, null);
         }
         if (!active.getAsBoolean()) { return Proposal.pending(name, stayMinutes, Status.QUERY_LIMIT, null, null); }
         var resolution = references.resolve(name);
         var place = resolution.place();
         if (place == null) { return Proposal.pending(name, stayMinutes, Status.PLACE_UNRESOLVED, null, null); }
-        if (baselines.isExcluded(intent, name, place)) {
+        if (BaselineRoutes.isExcluded(intent, name, place)) {
             return Proposal.pending(name, stayMinutes, Status.EXCLUDED, place, null);
         }
         if (!used.add(place.coordinate())) { return Proposal.pending(name, stayMinutes, Status.DUPLICATE, place, null); }
@@ -112,7 +112,7 @@ class DetourEvaluator {
         long original = originalLeg.doorToDoorSeconds();
         long inserted = left.doorToDoorSeconds() + right.doorToDoorSeconds();
         long delta = inserted - original;
-        long limit = Math.min(MAX_DETOUR_SECONDS, original * 3 / 10);
+        long limit = detourLimit(original);
         boolean qualifies = delta <= limit;
         // Only detour efficiency currently has evidence; neutral inputs do not imply verified attraction or season scores.
         double efficiency = Math.max(0.0, 1.0 - Math.max(delta, 0) / (double) Math.max(limit, 1));
@@ -122,6 +122,8 @@ class DetourEvaluator {
             stayMinutes, delta + stayMinutes * 60L, score, score == null ? 0 : 1, originalLeg.reference(),
             left.reference(), right.reference());
     }
+
+    static long detourLimit(long originalSeconds) { return Math.min(MAX_DETOUR_SECONDS, originalSeconds * 3 / 10); }
 
     private static Projection projection(AmapReferences.Coordinate origin, AmapReferences.Coordinate destination,
                                          AmapReferences.Coordinate point) {

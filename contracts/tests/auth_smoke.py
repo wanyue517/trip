@@ -280,11 +280,19 @@ def verify_planning_jobs(first, other, draft_id, confirmed_id):
         call("POST", options_path, {"groupBudgetCny": -1}, token=token, expected=400)
         comparison = call("POST", options_path, {"groupBudgetCny": 300, "strictBudget": True}, token=token)
         assert comparison["intentId"] == confirmed_id and comparison["baselineCount"] == 1
+        assert comparison["state"] == "PARTIAL" and comparison["discardedInvalid"] == 0
+        assert comparison["explanation"] == {"status": "NOT_REQUESTED", "notes": []}
         assert comparison["excludedByBudget"] == 0 and len(comparison["options"]) == 1
         option = comparison["options"][0]
         assert option["sourceJobId"] == baseline["id"] and option["strategy"] == "REFERENCE_ONLY"
         assert option["unknownLegs"] == 2 and option["inTransitSeconds"] is None
         assert option["transportBudget"]["total"] is None and option["budgetAssessment"] == "NEEDS_VERIFICATION"
+        if not os.environ.get("TRIP_MODEL_ENDPOINT", "").strip():
+            explained = call("POST", options_path, {
+                "groupBudgetCny": 300, "strictBudget": True, "includeExplanation": True,
+            }, token=token)
+            assert explained["state"] == "PARTIAL" and explained["options"] == comparison["options"]
+            assert explained["explanation"] == {"status": "UNAVAILABLE", "notes": []}
         detours = {"candidates": ["成都", "峨眉山", "资阳"], "stayMinutes": 60, "lockedLegs": [0]}
         call("POST", f"{baseline_path}/detours", detours, token=other_token, expected=404)
         call("POST", f"{baseline_path}/detours", {**detours, "lockedLegs": [2]}, token=token, expected=400)

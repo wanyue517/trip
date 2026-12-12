@@ -184,7 +184,7 @@ paths:
         schema: {$ref: '#/components/schemas/ID'}
     post:
       summary: Compare saved baseline routes for an owned, confirmed intent
-      description: Returns up to three distinct route options. A strict cap excludes confirmed overruns. Unknown transport costs remain unverified.
+      description: Returns up to three distinct route options and retains usable results when some saved routes are invalid or have unknown travel times. A strict cap excludes confirmed overruns. Optional interpretation receives only transport facts and may fall back without failing the route comparison.
       requestBody:
         required: true
         content:
@@ -194,6 +194,7 @@ paths:
               properties:
                 groupBudgetCny: {type: [number, 'null'], minimum: 0, maximum: 10000000, multipleOf: 0.01}
                 strictBudget: {type: boolean, default: false}
+                includeExplanation: {type: boolean, default: false}
               if:
                 required: [strictBudget]
                 properties:
@@ -228,7 +229,7 @@ components:
   schemas:
     RouteComparison:
       type: object
-      required: [intentId, groupBudgetCny, strictBudget, baselineCount, excludedByIntent, excludedByBudget, options]
+      required: [intentId, groupBudgetCny, strictBudget, baselineCount, excludedByIntent, excludedByBudget, discardedInvalid, state, options, explanation]
       properties:
         intentId: {$ref: '#/components/schemas/ID'}
         groupBudgetCny: {type: [number, 'null'], minimum: 0}
@@ -236,10 +237,30 @@ components:
         baselineCount: {type: integer, minimum: 0, maximum: 2}
         excludedByIntent: {type: integer, minimum: 0}
         excludedByBudget: {type: integer, minimum: 0}
+        discardedInvalid: {type: integer, minimum: 0}
+        state:
+          description: Partial means at least one option remains and some saved data was invalid or lacks a travel duration.
+          enum: [READY, PARTIAL, EMPTY]
         options:
           type: array
           maxItems: 3
           items: {$ref: '#/components/schemas/RouteOption'}
+        explanation:
+          type: object
+          required: [status, notes]
+          properties:
+            status: {enum: [NOT_REQUESTED, AVAILABLE, UNAVAILABLE, INVALID_OUTPUT, BUSY]}
+            notes:
+              type: array
+              maxItems: 3
+              items:
+                type: object
+                required: [optionId, focus]
+                properties:
+                  optionId:
+                    description: One-based position in this response's options array, prefixed with O.
+                    enum: [O1, O2, O3]
+                  focus: {enum: [TRAVEL_TIME, TRANSPORT_BUDGET, UNVERIFIED]}
     RouteOption:
       type: object
       required: [strategy, sourceJobId, mode, orderedStops, inTransitSeconds, knownTravelSeconds, unknownLegs, addedStayMinutes, timeIncludingAddedStaySeconds, insertedPlace, transportBudget, budgetAssessment]

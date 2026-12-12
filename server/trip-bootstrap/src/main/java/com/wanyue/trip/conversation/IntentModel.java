@@ -3,7 +3,6 @@ package com.wanyue.trip.conversation;
 import com.wanyue.trip.HttpModelGateway;
 import jakarta.validation.Validator;
 import java.io.IOException;
-import java.net.URI;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -42,7 +41,7 @@ class IntentModel {
                 @Value("${TRIP_MODEL_KEY:}") String key) throws IOException {
         this.json = json;
         this.validator = validator;
-        this.gateway = connect(endpoint, model, key);
+        this.gateway = HttpModelGateway.configured(endpoint, model, key, Duration.ofSeconds(12));
         try (var input = new ClassPathResource("contracts/travel-intent.schema.json").getInputStream()) {
             schema = (ObjectNode) json.readTree(input);
             schema.remove("$schema");
@@ -91,18 +90,6 @@ class IntentModel {
             if (!item.isString()) { return false; }
         }
         return true;
-    }
-
-    private HttpModelGateway connect(String endpoint, String model, String key) {
-        if (endpoint.isBlank() || model.isBlank() || key.isBlank()) { return null; }
-        try {
-            URI uri = URI.create(endpoint.strip());
-            if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null
-                || uri.getUserInfo() != null || uri.getFragment() != null) { return null; }
-            return new HttpModelGateway(uri, model.strip(), key.strip(), Duration.ofSeconds(12));
-        } catch (IllegalArgumentException invalidEndpoint) {
-            return null;
-        }
     }
 
     private record ModelInput(String localDate, String timeZone, List<String> recentUserMessages, IntentDetails priorConfirmedIntent) {}

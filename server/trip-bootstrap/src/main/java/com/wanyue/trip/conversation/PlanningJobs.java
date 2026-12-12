@@ -14,6 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 @Service
@@ -115,8 +116,12 @@ class PlanningJobs {
     boolean active(Claim claim) { return leased(claim, false).isPresent(); }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public void finishBaseline(Claim claim, BaselineRoutes.Route route) {
+    public void finishBaseline(Claim claim, BaselineRoutes.Route route, boolean valid) {
         leased(claim, true).ifPresent(job -> {
+            if (!valid) {
+                finishLocked(job, State.FAILED, "VALIDATION_FAILED", "error");
+                return;
+            }
             boolean complete = route.unknownLegCount() == 0;
             db.update("""
                 INSERT INTO plan_candidate(id, job_id, strategy, validation_state, payload_json)
@@ -143,7 +148,7 @@ class PlanningJobs {
                 json.readValue(row.getString("payload_json"), BaselineRoutes.Route.class)), jobId);
     }
 
-    List<PlanComparison.Baseline> comparisonBaselines(long ownerId, long intentId) {
+    List<PlanComparison.Baseline> comparisonBaselines(long ownerId, long intentId, IntentDetails intent) {
         var baselines = new ArrayList<PlanComparison.Baseline>();
         for (Kind kind : List.of(Kind.BASELINE_DRIVING, Kind.BASELINE_RAIL)) {
             baselines.addAll(db.query("""
@@ -153,10 +158,19 @@ class PlanningJobs {
                    AND j.state IN ('SUCCEEDED', 'PARTIAL') AND p.strategy = 'BASELINE'
                  ORDER BY j.id DESC, p.id DESC LIMIT 1
                 """, (row, index) -> new PlanComparison.Baseline(row.getString("job_id"),
-                    json.readValue(row.getString("payload_json"), BaselineRoutes.Route.class)),
+                    comparisonRoute(row.getString("payload_json"), intent, kind.mode())),
                 ownerId, intentId, kind.name()));
         }
         return baselines;
+    }
+
+    private BaselineRoutes.Route comparisonRoute(String payload, IntentDetails intent, AmapReferences.Mode mode) {
+        try {
+            var route = json.readValue(payload, BaselineRoutes.Route.class);
+            return PlanValidation.baseline(route, intent, mode) ? route : null;
+        } catch (JacksonException invalidPayload) {
+            return null;
+        }
     }
 
     List<Event> events(long ownerId, long jobId, long after) {

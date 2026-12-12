@@ -51,7 +51,10 @@ class DetourController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
         long intentId = Long.parseLong(job.intentId());
-        var intent = intents.confirmedDetails(owner, intentId);
+        var intent = intents.confirmedDetails(owner, intentId).normalize(true);
+        if (!PlanValidation.baseline(plan.route(), intent, PlanningJobs.Kind.valueOf(job.kind()).mode())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT);
+        }
         rate.requireAvailable(rate.count("detour-owner", principal.getSubject()), 4);
         rate.requireAvailable(rate.count("detour-global", "amap"), 20);
         if (!slots.tryAcquire()) { throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS); }
@@ -61,7 +64,7 @@ class DetourController {
                 () -> !Thread.currentThread().isInterrupted() && System.nanoTime() - start < TimeUnit.SECONDS.toNanos(9));
             response.setHeader("Cache-Control", "no-store");
             var detours = new PlanComparison.Detours(new PlanComparison.Baseline(job.id(), plan.route()), proposals);
-            var comparison = PlanComparison.compare(job.intentId(), jobs.comparisonBaselines(owner, intentId), detours, null, false);
+            var comparison = PlanComparison.compare(job.intentId(), jobs.comparisonBaselines(owner, intentId, intent), detours, null, false);
             return R.success(response.getHeader("X-Request-Id"), new DetourEvaluator.Report(proposals, comparison));
         } finally {
             slots.release();

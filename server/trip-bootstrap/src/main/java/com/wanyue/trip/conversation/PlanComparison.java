@@ -19,8 +19,11 @@ final class PlanComparison {
     static Report compare(String intentId, List<Baseline> baselines, Detours detours, BigDecimal cap, boolean strict) {
         var candidates = new ArrayList<Candidate>();
         int excluded = 0;
+        int invalid = 0;
         for (Baseline baseline : baselines) {
-            if (hasConflict(baseline.route())) {
+            if (baseline.route() == null) {
+                invalid++;
+            } else if (hasConflict(baseline.route())) {
                 excluded++;
             } else {
                 candidates.add(fromBaseline(baseline));
@@ -53,7 +56,10 @@ final class PlanComparison {
                 if (add(candidate, strategy, cap, strict, used, result)) { selectedModes.add(candidate.mode()); }
             }
         }
-        return new Report(intentId, cap, strict, baselines.size(), excluded, candidates.size() - affordable.size(), List.copyOf(result));
+        ResultState state = result.isEmpty() ? ResultState.EMPTY
+            : invalid > 0 || result.stream().anyMatch(option -> option.unknownLegs() > 0) ? ResultState.PARTIAL : ResultState.READY;
+        return new Report(intentId, cap, strict, baselines.size(), excluded, candidates.size() - affordable.size(),
+            invalid, state, List.copyOf(result), PlanNarrative.Result.notRequested());
     }
 
     private static Optional<Candidate> cheapest(List<Candidate> candidates) {
@@ -95,11 +101,7 @@ final class PlanComparison {
         var route = baseline.route();
         if (route.doorToDoorSeconds() == null || hasConflict(route)) { return null; }
         var best = detours.proposals().stream()
-            .filter(proposal -> proposal.status() == DetourEvaluator.Status.WITHIN_DETOUR_LIMIT)
-            .filter(proposal -> proposal.from() != null && proposal.to() != null && proposal.place() != null
-                && proposal.insertedSeconds() != null && proposal.from() >= 0 && proposal.from() < route.legs().size()
-                && proposal.to() == proposal.from() + 1
-                && route.legs().get(proposal.from()).doorToDoorSeconds() != null)
+            .filter(proposal -> PlanValidation.detour(proposal, route))
             .min(Comparator.comparing(DetourEvaluator.Proposal::indicativeScore, Comparator.nullsLast(Comparator.reverseOrder()))
                 .thenComparing(DetourEvaluator.Proposal::detourSeconds, Comparator.nullsLast(Comparator.naturalOrder())));
         if (best.isEmpty()) { return null; }
@@ -133,10 +135,17 @@ final class PlanComparison {
     }
 
     enum Strategy { EFFICIENCY, BUDGET, DETOUR, ALTERNATIVE_MODE, REFERENCE_ONLY }
+    enum ResultState { READY, PARTIAL, EMPTY }
     record Baseline(String jobId, BaselineRoutes.Route route) {}
     record Detours(Baseline baseline, List<DetourEvaluator.Proposal> proposals) {}
     record Report(String intentId, BigDecimal groupBudgetCny, boolean strictBudget, int baselineCount, int excludedByIntent,
-                  int excludedByBudget, List<Option> options) {}
+                  int excludedByBudget, int discardedInvalid, ResultState state, List<Option> options,
+                  PlanNarrative.Result explanation) {
+        Report withExplanation(PlanNarrative.Result result) {
+            return new Report(intentId, groupBudgetCny, strictBudget, baselineCount, excludedByIntent, excludedByBudget,
+                discardedInvalid, state, options, result);
+        }
+    }
     record Option(Strategy strategy, String sourceJobId, AmapReferences.Mode mode, List<String> orderedStops,
                   Long inTransitSeconds, Long knownTravelSeconds, int unknownLegs, int addedStayMinutes,
                   Long timeIncludingAddedStaySeconds, String insertedPlace, RouteBudget.Summary transportBudget,

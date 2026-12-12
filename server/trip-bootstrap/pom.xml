@@ -33,7 +33,10 @@
       <resource>
         <directory>${project.basedir}/../../contracts/schemas</directory>
         <targetPath>contracts</targetPath>
-        <includes><include>travel-intent.schema.json</include></includes>
+        <includes>
+          <include>travel-intent.schema.json</include>
+          <include>route-explanation.schema.json</include>
+        </includes>
       </resource>
     </resources>
     <plugins>

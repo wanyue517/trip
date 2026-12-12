@@ -50,7 +50,9 @@ class PlanningWorker {
             }
             var route = baselines.generate(intent, claim.kind().mode(),
                 () -> !Thread.currentThread().isInterrupted() && jobs.active(claim));
-            if (route != null) { jobs.finishBaseline(claim, route); }
+            if (route != null) {
+                jobs.finishBaseline(claim, route, PlanValidation.baseline(route, intent, claim.kind().mode()));
+            }
         } catch (ResponseStatusException invalidIntent) {
             jobs.finish(claim, false);
         }

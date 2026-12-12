@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["notes"],
+  "properties": {
+    "notes": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 3,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["optionId", "focus"],
+        "properties": {
+          "optionId": { "type": "string", "enum": ["O1", "O2", "O3"] },
+          "focus": { "type": "string", "enum": ["TRAVEL_TIME", "TRANSPORT_BUDGET", "UNVERIFIED"] }
+        }
+      }
+    }
+  }
+}

@@ -3,6 +3,7 @@ import SwiftUI
 struct PlanComparisonQuery: Encodable, Sendable {
     let groupBudgetCny: Decimal?
     let strictBudget: Bool
+    let includeExplanation: Bool?
 }
 
 struct RouteComparisonReport: Decodable, Sendable {
@@ -12,7 +13,41 @@ struct RouteComparisonReport: Decodable, Sendable {
     let baselineCount: Int
     let excludedByIntent: Int
     let excludedByBudget: Int
+    let discardedInvalid: Int?
+    let state: State?
     let options: [Option]
+    let explanation: Explanation?
+
+    enum State: String, Decodable, Sendable {
+        case ready = "READY", partial = "PARTIAL", empty = "EMPTY"
+    }
+
+    struct Explanation: Decodable, Sendable {
+        let status: Status
+        let notes: [Note]
+
+        enum Status: String, Decodable, Sendable {
+            case notRequested = "NOT_REQUESTED", available = "AVAILABLE", unavailable = "UNAVAILABLE"
+            case invalidOutput = "INVALID_OUTPUT", busy = "BUSY"
+        }
+
+        struct Note: Decodable, Sendable {
+            let optionId: String
+            let focus: Focus
+
+            enum Focus: String, Decodable, Sendable {
+                case travelTime = "TRAVEL_TIME", transportBudget = "TRANSPORT_BUDGET", unverified = "UNVERIFIED"
+
+                var label: String {
+                    switch self {
+                    case .travelTime: "比较时可关注这条路线的门到门耗时。"
+                    case .transportBudget: "比较时可关注这条路线已核实的全团交通费用区间。"
+                    case .unverified: "比较时请留意本方案仍待核实的耗时或费用。"
+                    }
+                }
+            }
+        }
+    }
 
     struct Option: Decodable, Sendable {
         let strategy: Strategy
@@ -94,6 +129,7 @@ struct RouteComparisonView: View {
     @State private var report: RouteComparisonReport?
     @State private var capText = ""
     @State private var strict = false
+    @State private var explanationRequested = false
 
     var body: some View {
         AppScaffold {
@@ -128,6 +164,12 @@ struct RouteComparisonView: View {
                 AppButton(title: "刷新比较", loading: session.isBusy, disabled: !cap.isEmpty && amount == nil) {
                     Task { await refresh() }
                 }
+                if report?.options.isEmpty == false {
+                    AppButton(title: "获取路线解读", variant: .secondary, disabled: !cap.isEmpty && amount == nil) {
+                        Task { await refresh(includeExplanation: true) }
+                    }
+                    AppText("解读使用交通方式、耗时及可用报价。", role: .caption, color: TripTheme.Palette.secondaryText)
+                }
             }
         }
         .disabled(session.isBusy)
@@ -149,17 +191,28 @@ struct RouteComparisonView: View {
         if result.excludedByBudget > 0 {
             AppText("已排除 \(result.excludedByBudget) 条已核实超预算的路线。")
         }
+        if let discarded = result.discardedInvalid, discarded > 0 {
+            AppText("\(discarded) 条路线未通过校验，请重新生成对应的基准路线。")
+        }
+        if result.state == .partial {
+            AppText("部分路线信息待核实", color: TripTheme.Palette.secondaryText)
+        }
+        if explanationRequested && result.explanation?.status != .available {
+            AppText(result.explanation?.status == .busy ? "解读请求较多，请稍后重试。" : "暂时没有可用的路线解读。",
+                    color: TripTheme.Palette.secondaryText)
+        }
         if result.options.isEmpty {
             AppStateView(title: result.baselineCount == 0 ? "请先生成驾车或铁路基准路线" : "当前没有符合条件的路线",
                          icon: "map")
         } else {
             ForEach(Array(result.options.enumerated()), id: \.offset) { entry in
-                optionCard(entry.element)
+                let focus = result.explanation?.notes.first { $0.optionId == "O\(entry.offset + 1)" }?.focus
+                optionCard(entry.element, focus: focus)
             }
         }
     }
 
-    private func optionCard(_ option: RouteComparisonReport.Option) -> some View {
+    private func optionCard(_ option: RouteComparisonReport.Option, focus: RouteComparisonReport.Explanation.Note.Focus?) -> some View {
         AppCard {
             VStack(alignment: .leading, spacing: TripTheme.Space.small) {
                 AppText("\(option.strategy.title) · \(option.mode.title)", role: .card)
@@ -185,6 +238,7 @@ struct RouteComparisonView: View {
                 if let title = option.budgetAssessment.title {
                     AppTag(text: title, positive: option.budgetAssessment == .within)
                 }
+                if let focus { AppText(focus.label, role: .caption, color: TripTheme.Palette.secondaryText) }
             }
         }
     }
@@ -202,13 +256,15 @@ struct RouteComparisonView: View {
 
     private func minutes(_ seconds: Int) -> String { "\((seconds + 59) / 60) 分钟" }
 
-    private func refresh() async {
+    private func refresh(includeExplanation: Bool = false) async {
         guard session.user != nil, cap.isEmpty || amount != nil else { return }
-        let query = PlanComparisonQuery(groupBudgetCny: amount, strictBudget: strict && amount != nil)
+        let query = PlanComparisonQuery(groupBudgetCny: amount, strictBudget: strict && amount != nil,
+                                        includeExplanation: includeExplanation ? true : nil)
         if let result = await session.authorized({ api, token in
             try await api.comparePlans(intentID: intentID, query: query, using: token)
         }) {
             report = result
+            explanationRequested = includeExplanation
         }
     }
 }
