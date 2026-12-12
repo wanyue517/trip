@@ -33,7 +33,7 @@ struct HomeView: View {
             }
         }
         .navigationDestination(isPresented: $speech) {
-            SpeechInputView(initialText: draft, onUseText: saveDraft)
+            SpeechInputView(initialText: draft) { updated in updateDraft(updated) }
         }
         .onAppear(perform: loadDraft)
     }
@@ -54,8 +54,9 @@ struct HomeView: View {
                 AIVoiceButton { speech = true }
             }
             NavigationLink(draft.isEmpty ? "开始规划" : "继续编辑草稿") {
-                DraftPreviewView(draft: Binding(get: { draft }, set: saveDraft), requestID: $draftRequestID,
+                DraftPreviewView(draft: $draft, requestID: $draftRequestID,
                                  storageError: $draftStorageError, session: session)
+                    .onChange(of: draft) { _, value in persistDraft(value) }
             }
             .buttonStyle(AppActionStyle(variant: .primary, large: true))
         }
@@ -91,9 +92,14 @@ struct HomeView: View {
         }
     }
 
-    private func saveDraft(_ text: String) {
+    private func updateDraft(_ text: String) {
         guard draft != text else { return }
         draft = text
+        persistDraft(text)
+    }
+
+    private func persistDraft(_ text: String) {
+        if let draftRecord, draftRecord.payload == Data(text.utf8), !draftStorageError { return }
         draftRequestID = UUID()
         guard let draftContext else {
             draftStorageError = true
@@ -212,7 +218,7 @@ private struct DraftPreviewView: View {
         created = nil
         let text = content
         let key = requestID
-        let firstLine = text.split(whereSeparator: { $0.isNewline }).first.map(String.init) ?? text
+        let firstLine = text.components(separatedBy: .newlines).first ?? text
         let title = String(firstLine.unicodeScalars.prefix(50))
         if let conversation = await session.authorized({ api, token in
             try await api.createConversation(title: title, firstMessage: text, requestID: key, using: token)

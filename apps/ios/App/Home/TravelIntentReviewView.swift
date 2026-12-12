@@ -185,7 +185,7 @@ struct TravelIntentReviewView: View {
             destination = details.destination ?? ""
             startDate = details.startDate ?? ""
             endDate = details.endDate ?? ""
-            days = details.days.map(String.init) ?? ""
+            if let count = details.days { days = String(count) }
             mustVisit = details.mustVisit.joined(separator: "\n")
             excluded = details.excluded.joined(separator: "\n")
         }
