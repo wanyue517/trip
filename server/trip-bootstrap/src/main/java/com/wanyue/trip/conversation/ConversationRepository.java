@@ -83,10 +83,18 @@ class ConversationRepository {
     }
 
     ConversationMessage insertMessage(long conversationId, String clientId, String content) {
+        return insertMessage(conversationId, clientId, content, "user");
+    }
+
+    ConversationMessage insertAssistantMessage(long conversationId, String clientId, String content) {
+        return insertMessage(conversationId, clientId, content, "assistant");
+    }
+
+    private ConversationMessage insertMessage(long conversationId, String clientId, String content, String role) {
         db.update("""
             INSERT INTO ai_message(id, conversation_id, `role`, content, client_message_id)
-            VALUES (?, ?, 'user', ?, ?)
-            """, nextId("message"), conversationId, content, clientId);
+            VALUES (?, ?, ?, ?, ?)
+            """, nextId("message"), conversationId, role, content, clientId);
         db.update("UPDATE ai_conversation SET updated_at = UTC_TIMESTAMP(3) WHERE id = ?", conversationId);
         return findMessage(conversationId, clientId).orElseThrow();
     }

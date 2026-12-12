@@ -65,28 +65,25 @@ struct TravelConversationView: View {
     let session: AccountSession
     @State private var text = ""
     @State private var pending: Submission?
-    @State private var acknowledged: TravelMessage?
+    @State private var incoming: [TravelMessage] = []
     @State private var sending = false
-    @State private var showsSpeechInput = false
-    @State private var speechInputID = UUID()
-    @State private var intent: TravelIntentSnapshot?
+    @State private var responding = false
+    @State private var guideTurn: ConversationGuideTurn?
+    @State private var guideMessageID: String?
+    @State private var guideRevision = UUID()
+    @State private var shouldRespond = true
+    @State private var voiceStatus: String?
 
     var body: some View {
         HistoryPageView(
             session: session, title: conversation.title, emptyTitle: "还没有历史消息", oldestFirst: true,
-            incoming: acknowledged,
-            onVisit: loadIntent,
+            incoming: incoming,
             fetch: { api, token, cursor in
                 try await api.messages(conversationID: conversation.id, using: token, cursor: cursor)
             },
-            row: { ConversationBubble(message: $0) }, afterRows: { conditions }, footer: { composer }
+            row: { ConversationBubble(message: $0) }, afterRows: { guideStatus }, footer: { composer }
         )
-        .navigationDestination(isPresented: $showsSpeechInput) {
-            SpeechInputView(initialText: text, fieldTitle: "旅行消息", messageLimit: Self.messageLimit) { updated in
-                text = updated
-            }
-            .id(speechInputID)
-        }
+        .task(id: guideRevision) { if shouldRespond { await respond() } }
     }
 
     private var composer: some View {
@@ -94,21 +91,25 @@ struct TravelConversationView: View {
             if tooLong {
                 AppText("一条消息最多可输入 \(Self.messageLimit) 个字符。", role: .caption, color: TripTheme.Palette.danger)
             }
+            if let voiceStatus {
+                AppText(voiceStatus, role: .caption, color: TripTheme.Palette.secondaryText)
+                    .accessibilityAddTraits(.updatesFrequently)
+            }
             HStack(spacing: TripTheme.Space.xs) {
                 TextField("继续补充旅行要求", text: $text, axis: .vertical)
                     .font(.body)
                     .lineLimit(1...4)
                     .accessibilityLabel("继续补充旅行要求")
                     .disabled(sending)
-                PlannerIconButton(title: "语音输入", icon: "mic") {
-                    speechInputID = UUID()
-                    showsSpeechInput = true
+                HoldToTalk(statusChanged: { voiceStatus = $0 }) { transcript in
+                    text = content.isEmpty ? transcript : content + "\n" + transcript
+                    Task { await send() }
                 }
                 .disabled(sending)
                 PlannerIconButton(title: "发送消息", icon: "arrow.up", prominent: true, loading: sending) {
                     Task { await send() }
                 }
-                .disabled(session.isBusy || content.isEmpty || tooLong)
+                .disabled(content.isEmpty || tooLong || sending)
             }
             .padding(.leading, TripTheme.Space.medium)
             .padding(.trailing, TripTheme.Space.xs)
@@ -119,38 +120,48 @@ struct TravelConversationView: View {
         .background(TripTheme.Palette.surface)
     }
 
-    private var conditions: some View {
-        AppCard {
-            VStack(alignment: .leading, spacing: TripTheme.Space.medium) {
-                Label("旅行条件", systemImage: "checkmark.circle")
-                    .font(.headline)
-                    .foregroundStyle(TripTheme.Palette.action)
-                if let intent {
-                    if let from = intent.details.origin, let to = intent.details.destination {
-                        AppText("\(from) → \(to)", role: .card)
-                    }
-                    if let days = intent.details.days { AppTag(text: "\(days) 天") }
-                    if !intent.details.mustVisit.isEmpty {
-                        AppText("必去 · " + intent.details.mustVisit.joined(separator: "、"))
-                    }
-                    if intent.status == .confirmed {
-                        NavigationLink("查看全部规划") { AllRoutePlansView(intent: intent, session: session) }
-                            .buttonStyle(AppActionStyle())
-                    }
+    @ViewBuilder private var guideStatus: some View {
+        if responding {
+            ProgressView("旅行助手正在整理")
+        } else if let guideTurn {
+            switch guideTurn.state {
+            case .planning:
+                if let intent = guideTurn.intent {
+                    ConversationRouteCards(intent: intent, session: session).id(intent.id)
                 }
-                NavigationLink("核对旅行意图") {
-                    TravelIntentReviewView(conversationID: conversation.id, session: session) { intent = $0 }
-                }
-                .buttonStyle(AppActionStyle(variant: intent?.status == .confirmed ? .secondary : .primary))
-                .disabled(session.isBusy)
+            case .queuedLater:
+                AppText("还有路线正在查询，我会接着处理这次规划。", color: TripTheme.Palette.secondaryText)
+                AppButton(title: "继续查询", variant: .quiet) { guideRevision = UUID() }
+            case .tooManyStops:
+                AppText("这次必去地点有点多。可以告诉我哪些地点要优先保留。")
+            case .waiting:
+                AppText("告诉我你从哪出发、想去哪。我会接着问需要补充的地方。", color: TripTheme.Palette.secondaryText)
+            case .asking:
+                EmptyView()
             }
+        } else if session.errorMessage != nil {
+            AppButton(title: "让旅行助手继续", variant: .quiet) { guideRevision = UUID() }
         }
     }
 
-    private func loadIntent() async {
-        if let current = await session.authorized({ api, token in
-            try await api.currentIntent(conversationID: conversation.id, using: token)
-        }) { intent = current.intent }
+    private func respond() async {
+        let revision = guideRevision
+        let messageID = guideMessageID
+        let zone = TimeZone.current.identifier
+        responding = true
+        defer { if guideRevision == revision { responding = false } }
+        for index in 0..<5 {
+            guard let turn = await session.authorized({ api, token in
+                try await api.guideConversation(conversationID: conversation.id, messageID: messageID,
+                                                timeZone: zone, using: token)
+            }), !Task.isCancelled, revision == guideRevision else { return }
+            if let reply = turn.reply { addIncoming(reply) }
+            guideTurn = turn
+            if turn.state != .queuedLater { return }
+            if index < 4 {
+                do { try await Task.sleep(for: .seconds(3)) } catch { return }
+            }
+        }
     }
 
     private var content: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -161,16 +172,26 @@ struct TravelConversationView: View {
         let submission = pending.flatMap { $0.content == content ? $0 : nil } ?? Submission(content: content)
         pending = submission
         sending = true
+        shouldRespond = false
+        guideRevision = UUID()
+        responding = false
         defer { sending = false }
         if let message = await session.authorized({ api, token in
             try await api.sendMessage(conversationID: conversation.id, content: submission.content,
                                       messageID: submission.id, using: token)
         }) {
-            acknowledged = message
-            text = ""
+            addIncoming(message)
+            if content == submission.content { text = "" }
             pending = nil
-            intent = nil
+            guideTurn = nil
+            guideMessageID = message.id
+            shouldRespond = true
+            guideRevision = UUID()
         }
+    }
+
+    private func addIncoming(_ message: TravelMessage) {
+        if !incoming.contains(where: { $0.id == message.id }) { incoming.append(message) }
     }
 
     private struct Submission {
@@ -204,8 +225,7 @@ private struct HistoryPageView<Item: Codable & Sendable & Identifiable, Row: Vie
     let title: String
     let emptyTitle: String
     var oldestFirst = false
-    var incoming: Item? = nil
-    var onVisit: (() async -> Void)? = nil
+    var incoming: [Item] = []
     let fetch: (AccountAPI, String, String?) async throws -> ConversationPage<Item>
     @ViewBuilder let row: (Item) -> Row
     @ViewBuilder let afterRows: () -> AfterRows
@@ -216,8 +236,26 @@ private struct HistoryPageView<Item: Codable & Sendable & Identifiable, Row: Vie
     @State private var loaded = false
     @State private var loading = false
     @State private var attemptedLoad = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private let bottomMarker = "latest-conversation-turn"
 
     var body: some View {
+        ScrollViewReader { proxy in
+            page
+                .onChange(of: items.first?.id) { _, id in
+                    guard oldestFirst, id != nil else { return }
+                    Task { @MainActor in
+                        await Task.yield()
+                        guard !Task.isCancelled else { return }
+                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+                            proxy.scrollTo(bottomMarker, anchor: .bottom)
+                        }
+                    }
+                }
+        }
+    }
+
+    private var page: some View {
         AppScaffold {
             if session.user == nil {
                 AppStateView(title: session.errorMessage ?? "请先登录旅行账号", icon: "person.crop.circle")
@@ -244,6 +282,7 @@ private struct HistoryPageView<Item: Codable & Sendable & Identifiable, Row: Vie
                     }
                 }
                 afterRows()
+                if oldestFirst { Color.clear.frame(height: 1).id(bottomMarker).accessibilityHidden(true) }
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -254,11 +293,10 @@ private struct HistoryPageView<Item: Codable & Sendable & Identifiable, Row: Vie
         .toolbar(.visible, for: .navigationBar)
         .task {
             if !loaded { await load() }
-            if loaded { await onVisit?() }
         }
-        .onChange(of: incoming?.id, initial: true) { _, _ in
-            if let incoming, !items.contains(where: { $0.id == incoming.id }) {
-                items.insert(incoming, at: 0)
+        .onChange(of: incoming.map(\.id), initial: true) { _, _ in
+            for item in incoming where !items.contains(where: { $0.id == item.id }) {
+                items.insert(item, at: 0)
             }
         }
     }

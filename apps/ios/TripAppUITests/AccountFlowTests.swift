@@ -27,9 +27,10 @@ final class AccountFlowTests: XCTestCase {
     }
 
     @MainActor
-    func testSpeechTextCanReturnToConversationWithoutSending() {
+    func testHoldingMicrophoneStaysInConversationWhenAuthorizationIsDenied() {
         let app = XCUIApplication()
         app.launchEnvironment["TRIP_AUTH_FIXTURE_ID"] = UUID().uuidString
+        app.launchArguments = ["--speech-authorization-queue-fixture"]
         app.launch()
         guard registerFixture(in: app) else { return }
         app.navigationBars.buttons.firstMatch.tap()
@@ -38,33 +39,12 @@ final class AccountFlowTests: XCTestCase {
         XCTAssertTrue(item.waitForExistence(timeout: 8))
         item.tap()
 
-        let voice = app.buttons["语音输入"]
-        let send = app.buttons["发送消息"]
+        let voice = app.descendants(matching: .any).matching(identifier: "chat-hold-to-talk").firstMatch
         XCTAssertTrue(voice.waitForExistence(timeout: 8))
-        XCTAssertFalse(send.isEnabled)
-        if !voice.isHittable { app.swipeUp() }
-        voice.tap()
-        let speechText = app.textViews["speech-input-draft"]
-        enter("D", in: speechText, app: app)
-        let useText = app.buttons["使用这段文字"]
-        if !useText.isHittable { app.swipeUp() }
-        useText.tap()
-
-        XCTAssertTrue(send.waitForExistence(timeout: 8))
-        XCTAssertTrue(send.isEnabled)
-        XCTAssertTrue(app.staticTexts["还没有历史消息"].waitForExistence(timeout: 8))
-        if !voice.isHittable { app.swipeUp() }
-        voice.tap()
-        XCTAssertTrue(speechText.waitForExistence(timeout: 8))
-        XCTAssertEqual(speechText.value as? String, "D")
-        enter("E", in: speechText, app: app)
-        XCTAssertNotEqual(speechText.value as? String, "D")
-        app.navigationBars.buttons.firstMatch.tap()
-        XCTAssertTrue(voice.waitForExistence(timeout: 8))
-        if !voice.isHittable { app.swipeUp() }
-        voice.tap()
-        XCTAssertTrue(speechText.waitForExistence(timeout: 8))
-        XCTAssertEqual(speechText.value as? String, "D")
+        voice.press(forDuration: 0.6)
+        XCTAssertTrue(app.staticTexts["语音识别权限未开启，可以继续输入文字。"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["发送消息"].exists)
+        XCTAssertFalse(app.navigationBars["录音与转写"].exists)
     }
 
     @MainActor
@@ -82,6 +62,7 @@ final class AccountFlowTests: XCTestCase {
         XCTAssertTrue(generate.isEnabled)
         generate.tap()
         XCTAssertTrue(app.buttons["发送消息"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["你打算从哪里出发？"].waitForExistence(timeout: 8))
         XCTAssertFalse(app.navigationBars["旅行草稿"].exists)
     }
 

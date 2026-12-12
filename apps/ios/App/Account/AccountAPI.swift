@@ -94,6 +94,13 @@ struct AccountAPI: Sendable {
                               bearerToken: accessToken)
     }
 
+    func guideConversation(conversationID: String, messageID: String?, timeZone: String,
+                           using accessToken: String) async throws -> ConversationGuideTurn {
+        let body = GuideRequest(messageId: messageID, timeZone: timeZone)
+        return try await client.send(.post, path: ["api", "v1", "ai", "conversations", conversationID, "guide"],
+                                     body: JSONEncoder().encode(body), bearerToken: accessToken)
+    }
+
     func prepareIntent(conversationID: String, baseVersion: Int, mode: IntentMode,
                        using accessToken: String) async throws -> TravelIntentSnapshot {
         let payload = IntentRequest(conversationId: conversationID, baseIntentVersion: baseVersion,
@@ -261,6 +268,7 @@ struct AccountAPI: Sendable {
     private struct LogoutResult: Decodable { let revoked: Bool }
     private struct NewConversation: Encodable { let title: String; let firstMessage: String }
     private struct NewMessage: Encodable { let clientMessageId: UUID; let content: String }
+    private struct GuideRequest: Encodable { let messageId: String?; let timeZone: String }
     private struct PlanningSubmission: Encodable {
         let intentId: String
         let kind: PlanningJobKind

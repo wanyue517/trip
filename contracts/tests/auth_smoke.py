@@ -342,6 +342,39 @@ def verify_baseline_batch(first, other):
     print("Baseline batch ownership, atomic submission, concurrent replay and comparison passed")
 
 
+def verify_conversation_guide(first, other):
+    token, other_token = first["accessToken"], other["accessToken"]
+    conversation = call("POST", "/ai/conversations", {"title": "乐山散心", "firstMessage": "我想去乐山"},
+                        token=token, request_key=str(uuid4()), expected=201)
+    path = f"/ai/conversations/{conversation['id']}"
+    guide = f"{path}/guide"
+    zone = {"timeZone": "Asia/Shanghai"}
+    call("POST", guide, zone, token=other_token, expected=404)
+    first_turn = call("POST", guide, zone, token=token)
+    assert first_turn["state"] == "ASKING" and first_turn["reply"]["content"] == "你打算从哪里出发？"
+    assert call("POST", guide, zone, token=token) == first_turn
+
+    origin = call("POST", f"{path}/messages", {"clientMessageId": str(uuid4()), "content": "成都"}, token=token, expected=201)
+    second = call("POST", guide, {**zone, "messageId": origin["id"]}, token=token)
+    assert second["state"] == "ASKING" and second["reply"]["content"].startswith("这次想玩几天？")
+    duration = call("POST", f"{path}/messages", {
+        "clientMessageId": str(uuid4()), "content": "玩两天，只坐高铁",
+    }, token=token, expected=201)
+    call("POST", guide, {**zone, "messageId": origin["id"]}, token=token, expected=409)
+    third = call("POST", guide, {**zone, "messageId": duration["id"]}, token=token)
+    assert third["state"] == "PLANNING"
+    assert third["intent"]["details"]["origin"] == "成都" and third["intent"]["details"]["destination"] == "乐山"
+    assert third["intent"]["details"]["days"] == 2
+    batch_path = f"/planning/intents/{third['intent']['id']}/baselines"
+    batch = call("GET", batch_path, token=token)
+    assert batch["driving"] is None and batch["rail"]["kind"] == "BASELINE_RAIL"
+    assert call("POST", guide, zone, token=token)["reply"]["id"] == third["reply"]["id"]
+    assert call("GET", batch_path, token=token)["rail"]["id"] == batch["rail"]["id"]
+    history = call("GET", f"{path}/messages", token=token)["list"]
+    assert [message["role"] for message in reversed(history)] == ["user", "assistant"] * 3
+    print("Conversation guide questions, persisted replies, ownership, replay and automatic rail planning passed")
+
+
 def main():
     call("GET", "/users/me", expected=401)
     call("POST", "/auth/register", {
@@ -364,6 +397,8 @@ def main():
     verify_planning_jobs(first, other, draft_id, confirmed_id)
     if not os.environ.get("AMAP_WEB_KEY", "").strip():
         verify_baseline_batch(first, other)
+        if not os.environ.get("TRIP_MODEL_ENDPOINT", "").strip():
+            verify_conversation_guide(first, other)
     call("POST", "/auth/login", {"username": user["username"], "password": "invalid"}, expected=401)
     login = call("POST", "/auth/login", {"username": user["username"].upper(), "password": PASSWORD})
     assert login["user"] == user

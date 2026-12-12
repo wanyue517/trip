@@ -74,6 +74,37 @@ class IntentSnapshots {
             base.sourceMessageId(), base.timeZone(), details);
     }
 
+    GuidedTurn guided(long ownerId, long conversationId, String sourceMessageId) {
+        var current = repository.latest(ownerId, conversationId).orElse(null);
+        if (current == null || !Objects.equals(current.sourceMessageId(), sourceMessageId)) { return null; }
+        return conversations.findMessage(conversationId, guideKey(sourceMessageId))
+            .filter(message -> message.role().equals("assistant"))
+            .map(message -> new GuidedTurn(current, message)).orElse(null);
+    }
+
+    List<PlanningJobs.Kind> guideModes(long ownerId, Snapshot snapshot) {
+        return snapshot == null ? null : repository.guideModes(ownerId, Long.parseLong(snapshot.id()));
+    }
+
+    @Transactional
+    public GuidedTurn saveGuided(long ownerId, long conversationId, int baseVersion, String sourceMessageId,
+                                 String timeZone, IntentDetails details, List<PlanningJobs.Kind> modes,
+                                 boolean ready, String reply) {
+        lock(ownerId, conversationId);
+        verifyMessage(conversationId, sourceMessageId);
+        var existing = guided(ownerId, conversationId, sourceMessageId);
+        if (existing != null) { return existing; }
+        var current = repository.latestLocked(ownerId, conversationId).orElse(null);
+        int version = current == null ? 0 : current.version();
+        if (version != baseVersion) { throw conflict(); }
+        var snapshot = repository.insert(conversationId, version + 1, ready ? Status.CONFIRMED : Status.DRAFT,
+            sourceMessageId, timeZone, details, modes);
+        var message = conversations.insertAssistantMessage(conversationId, guideKey(sourceMessageId), reply);
+        return new GuidedTurn(snapshot, message);
+    }
+
+    private static String guideKey(String sourceMessageId) { return "assistant:guide:" + sourceMessageId; }
+
     private void verifyMessage(long conversationId, String expected) {
         if (!Objects.equals(repository.latestMessageLocked(conversationId), expected)) { throw conflict(); }
     }
@@ -87,6 +118,7 @@ class IntentSnapshots {
 
     enum Status { DRAFT, CONFIRMED }
     record Source(String id, String content) {}
+    record GuidedTurn(Snapshot snapshot, ConversationMessage message) {}
     record Snapshot(String id, String conversationId, int version, Status status, String sourceMessageId,
                     String timeZone, IntentDetails details) {}
 }

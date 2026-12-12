@@ -45,6 +45,12 @@ enum AccountFixture {
             let authorized = request.value(forHTTPHeaderField: "Authorization") == "Bearer fixture-renewed-access"
             let data: [String: String?] = ["intent": nil]
             return try response(url, status: authorized ? 200 : 401, data: authorized ? data : nil)
+        case ("POST", "/api/v1/ai/conversations/81/guide"):
+            let authorized = request.value(forHTTPHeaderField: "Authorization") == "Bearer fixture-renewed-access"
+            let reply = TravelMessage(id: "900", role: "assistant", content: "你打算从哪里出发？",
+                                      createdAt: "2027-01-12T00:00:00Z")
+            let data = FixtureGuide(state: "ASKING", reply: reply)
+            return try response(url, status: authorized ? 200 : 401, data: authorized ? data : nil)
         case ("POST", "/api/v1/ai/conversations"):
             let authorized = request.value(forHTTPHeaderField: "Authorization") == "Bearer fixture-renewed-access"
             guard authorized else { return try response(url, status: 401, data: Optional<TravelConversation>.none) }
@@ -74,6 +80,11 @@ enum AccountFixture {
     private struct NewConversationFixture: Decodable {
         let title: String
         let firstMessage: String
+    }
+
+    private struct FixtureGuide: Encodable {
+        let state: String
+        let reply: TravelMessage
     }
 
     private static func preferenceResponse(_ request: URLRequest, url: URL) async throws -> (Data, URLResponse) {

@@ -76,7 +76,12 @@ class IntentRepository {
 
     Snapshot insert(long conversationId, int version, Status status, String sourceMessageId, String timeZone,
                     IntentDetails details) {
-        var payload = new Payload(status, sourceMessageId, timeZone, details);
+        return insert(conversationId, version, status, sourceMessageId, timeZone, details, null);
+    }
+
+    Snapshot insert(long conversationId, int version, Status status, String sourceMessageId, String timeZone,
+                    IntentDetails details, List<PlanningJobs.Kind> guideModes) {
+        var payload = new Payload(status, sourceMessageId, timeZone, details, guideModes);
         long id = conversations.nextId("intent");
         db.update("""
             INSERT INTO intent_snapshot(id, conversation_id, version_no, payload_json, schema_version)
@@ -86,5 +91,14 @@ class IntentRepository {
             payload.status(), payload.sourceMessageId(), payload.timeZone(), payload.details());
     }
 
-    private record Payload(Status status, String sourceMessageId, String timeZone, IntentDetails details) {}
+    List<PlanningJobs.Kind> guideModes(long owner, long snapshotId) {
+        return db.query("""
+            SELECT s.payload_json FROM intent_snapshot s JOIN ai_conversation c ON c.id = s.conversation_id
+             WHERE s.id = ? AND c.owner_id = ? AND c.archived_at IS NULL
+            """, (row, index) -> json.readValue(row.getString("payload_json"), Payload.class), snapshotId, owner)
+            .stream().findFirst().map(Payload::guideModes).orElse(null);
+    }
+
+    private record Payload(Status status, String sourceMessageId, String timeZone, IntentDetails details,
+                           List<PlanningJobs.Kind> guideModes) {}
 }

@@ -92,8 +92,8 @@ struct SpeechInputView: View {
 
 @MainActor
 @Observable
-private final class SpeechInput {
-    enum Phase {
+final class SpeechInput {
+    enum Phase: Equatable {
         case idle, requesting, recording, transcribing
     }
 
@@ -112,7 +112,7 @@ private final class SpeechInput {
         self.text = text
     }
 
-    func start() async {
+    func start(whileRequested: (() -> Bool)? = nil) async {
         guard phase == .idle else { return }
         guard hasUsageDescription("NSMicrophoneUsageDescription"),
               hasUsageDescription("NSSpeechRecognitionUsageDescription") else {
@@ -155,6 +155,10 @@ private final class SpeechInput {
         guard attempt == currentAttempt else { return }
         guard speechAllowed else {
             finish("语音识别权限未开启，可以继续输入文字。")
+            return
+        }
+        if whileRequested?() == false {
+            finish("录音已就绪，再按住说话。")
             return
         }
         guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "zh-CN")),
@@ -219,6 +223,15 @@ private final class SpeechInput {
         deadline = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(30)) } catch { return }
             self?.finish("转写超时，请重试或输入文字。")
+        }
+    }
+
+    func releaseToTranscribe() {
+        guard phase == .recording else { return }
+        if let recorder, recorder.currentTime < 0.25 {
+            finish("这段录音太短，按住话筒再试一次。")
+        } else {
+            transcribe()
         }
     }
 

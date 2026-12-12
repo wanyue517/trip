@@ -2,6 +2,18 @@ import XCTest
 
 final class RouteProbeTests: XCTestCase {
     @MainActor
+    func testHomeMicrophoneStartsPermissionFlowInPlace() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--speech-authorization-queue-fixture"]
+        app.launch()
+        let microphone = app.descendants(matching: .any).matching(identifier: "home-hold-to-talk").firstMatch
+        XCTAssertTrue(microphone.waitForExistence(timeout: 8))
+        microphone.press(forDuration: 0.6)
+        XCTAssertTrue(app.staticTexts["语音识别权限未开启，可以继续输入文字。"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.navigationBars["录音与转写"].exists)
+    }
+
+    @MainActor
     func testHomeAndPlanningLeadToAccountWithoutSampleRoutes() {
         let app = XCUIApplication()
         app.launchEnvironment["TRIP_AUTH_FIXTURE_ID"] = UUID().uuidString

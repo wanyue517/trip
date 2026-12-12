@@ -68,6 +68,8 @@ class IntentModel {
         }
     }
 
+    boolean available() { return gateway != null; }
+
     private IntentDetails validate(JsonNode result) {
         if (result == null || !result.isObject() || result.size() != 7
             || !List.of("origin", "destination", "startDate", "endDate").stream()

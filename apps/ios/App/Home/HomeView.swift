@@ -7,11 +7,10 @@ struct HomeView: View {
     let session: AccountSession
     @State private var draft = ""
     @State private var draftRequestID = UUID()
+    @State private var keyedDraft = ""
     @State private var draftContext: ModelContext?
     @State private var draftRecord: LocalDraft?
     @State private var draftStorageError = false
-    @State private var speech = false
-    @State private var speechInputID = UUID()
 
     let openHistory: () -> Void
     let signIn: (String) -> Void
@@ -33,10 +32,6 @@ struct HomeView: View {
                 AppText(message, color: TripTheme.Palette.danger)
             }
             recentSection
-        }
-        .navigationDestination(isPresented: $speech) {
-            SpeechInputView(initialText: draft) { draft = $0 }
-                .id(speechInputID)
         }
         .navigationDestination(isPresented: $showConversation) {
             if let created { TravelConversationView(conversation: created, session: session) }
@@ -111,13 +106,12 @@ struct HomeView: View {
                     .padding(.vertical, TripTheme.Space.xs)
                     .background(TripTheme.Palette.surface, in: Capsule())
             }
-            VStack(spacing: TripTheme.Space.small) {
-                AIVoiceButton {
-                    speechInputID = UUID()
-                    speech = true
-                }
-                AppText("点击话筒，像聊天一样说出想法", role: .caption, color: TripTheme.Palette.secondaryText)
+            HoldToTalk(large: true) { transcript in
+                draft = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+                draft = draft.isEmpty ? transcript : draft + "\n" + transcript
+                Task { await createConversation() }
             }
+            .disabled(submitting)
             HStack(spacing: TripTheme.Space.small) {
                 TextField("想去哪、玩几天、和谁一起…", text: $draft, axis: .vertical)
                     .font(.body)
@@ -205,12 +199,13 @@ struct HomeView: View {
         submitting = true
         defer { submitting = false }
         let message = content
+        updateDraftKey(draft)
         let key = draftRequestID
         let title = String((message.components(separatedBy: .newlines).first ?? message).unicodeScalars.prefix(50))
         if let conversation = await session.authorized({ api, token in
             try await api.createConversation(title: title, firstMessage: message, requestID: key, using: token)
         }) {
-            if draftRequestID == key { draft = "" }
+            if content == message { draft = "" }
             let remaining = (recent ?? []).filter { $0.id != conversation.id }
             recent = Array(([conversation] + remaining).prefix(2))
             created = conversation
@@ -235,6 +230,7 @@ struct HomeView: View {
                 draftRecord = saved
                 draft = text
                 draftRequestID = saved.draftID
+                keyedDraft = text
             }
             draftContext = context
         } catch {
@@ -243,8 +239,8 @@ struct HomeView: View {
     }
 
     private func persistDraft(_ text: String) {
+        updateDraftKey(text)
         if let draftRecord, draftRecord.payload == Data(text.utf8), !draftStorageError { return }
-        draftRequestID = UUID()
         guard let draftContext else {
             draftStorageError = true
             return
@@ -264,6 +260,13 @@ struct HomeView: View {
             draftStorageError = false
         } catch {
             draftStorageError = true
+        }
+    }
+
+    private func updateDraftKey(_ text: String) {
+        if keyedDraft != text {
+            keyedDraft = text
+            draftRequestID = UUID()
         }
     }
 }

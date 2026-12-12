@@ -65,10 +65,15 @@ class PlanningJobs {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public BaselineBatch submitBaselines(long owner, long intentId, String key) {
+        return submitBaselines(owner, intentId, key, BASELINE_KINDS);
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public BaselineBatch submitBaselines(long owner, long intentId, String key, List<Kind> requested) {
         conversations.lockOwner(owner);
         intents.confirmedDetails(owner, intentId);
         var selected = new EnumMap<Kind, View>(Kind.class);
-        for (Kind kind : BASELINE_KINDS) {
+        for (Kind kind : requested) {
             var replay = repository.byKey(owner, kind, key);
             if (replay.isPresent()) {
                 if (replay.get().intentId() != intentId) { throw new ResponseStatusException(HttpStatus.CONFLICT); }
@@ -79,7 +84,7 @@ class PlanningJobs {
                 .filter(job -> job.state() != State.FAILED && job.state() != State.CANCELED)
                 .ifPresent(job -> selected.put(kind, view(job)));
         }
-        var missing = BASELINE_KINDS.stream().filter(kind -> !selected.containsKey(kind)).toList();
+        var missing = requested.stream().filter(kind -> !selected.containsKey(kind)).toList();
         if (!missing.isEmpty()) {
             var intent = intents.requireCurrentConfirmed(owner, intentId);
             if (intent.mustVisit().size() > BaselineRoutes.MAX_REQUIRED_STOPS) {

@@ -7,6 +7,51 @@ servers:
 security:
   - bearer: []
 paths:
+  /ai/conversations/{id}/guide:
+    parameters:
+      - $ref: '#/components/parameters/ID'
+    post:
+      summary: Answer the current conversation turn and start route planning when enough is known
+      description: Each latest user message gets at most one stored assistant reply. Ready turns request draft routes only. The optional message ID rejects out-of-date requests.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [timeZone]
+              properties:
+                messageId:
+                  oneOf:
+                    - $ref: '#/components/schemas/DBID'
+                    - type: 'null'
+                timeZone: {type: string, minLength: 1, maxLength: 64}
+      responses:
+        '200':
+          description: One conversational reply and its route generation state
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - properties:
+                      data:
+                        type: object
+                        required: [state, reply, intent]
+                        properties:
+                          state: {enum: [WAITING_FOR_MESSAGE, ASKING, PLANNING, QUEUED_LATER, TOO_MANY_STOPS]}
+                          reply:
+                            oneOf:
+                              - $ref: '#/components/schemas/Message'
+                              - type: 'null'
+                          intent:
+                            oneOf:
+                              - $ref: 'intents.openapi.yaml#/components/schemas/Snapshot'
+                              - type: 'null'
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
   /ai/conversations:
     get:
       summary: List the current user's active conversations by descending ID
