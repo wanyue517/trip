@@ -72,13 +72,14 @@ components:
         district: {type: [string, 'null']}
         level: {type: [string, 'null']}
         sourceUrl: {type: string, format: uri}
-        coordinate:
-          type: object
-          required: [longitude, latitude, crs]
-          properties:
-            longitude: {type: number, minimum: -180, maximum: 180}
-            latitude: {type: number, minimum: -90, maximum: 90}
-            crs: {const: GCJ-02}
+        coordinate: {$ref: '#/components/schemas/Coordinate'}
+    Coordinate:
+      type: object
+      required: [longitude, latitude, crs]
+      properties:
+        longitude: {type: number, minimum: -180, maximum: 180}
+        latitude: {type: number, minimum: -90, maximum: 90}
+        crs: {const: GCJ-02}
     Transport:
       type: object
       required: [mode, evidence, reason, sourceUrl, checkedAt, durationScope, durationSeconds, distanceMeters, totalPriceCny, trainNumbers]
@@ -98,6 +99,24 @@ components:
         trainNumbers:
           type: array
           items: {type: string}
+        tollCny:
+          type: [number, 'null']
+          minimum: 0
+          description: Quoted road toll per vehicle. Does not include fuel or parking.
+        railFares:
+          type: array
+          maxItems: 48
+          items:
+            type: object
+            required: [trainNumber, seatCode, priceCny]
+            properties:
+              trainNumber: {type: string}
+              seatCode: {type: string}
+              priceCny: {type: number, exclusiveMinimum: 0}
+        shape:
+          type: array
+          maxItems: 1200
+          items: {$ref: '#/components/schemas/Coordinate'}
   responses:
     Error:
       description: Request failed

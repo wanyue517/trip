@@ -27,6 +27,8 @@ jobs:
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
       TRIP_USE_AMAP: 'true'
+      AMAP_IOS_KEY: ${{ secrets.AMAP_IOS_KEY }}
+      TRIP_PRIVACY_POLICY_URL: ${{ vars.TRIP_PRIVACY_POLICY_URL }}
     steps:
       - uses: actions/checkout@v4
       - name: Install the pinned AMap SDK
@@ -34,7 +36,13 @@ jobs:
         run: pod install --deployment
       - name: Link the AMap bridge in an unsigned iPhone archive
         working-directory: apps/ios
-        run: bash ci/testflight.sh validate
+        run: bash ci/testflight.sh validate "${{ runner.temp }}/TripApp-amap-unsigned.ipa"
+      - name: Upload the unsigned AMap iPhone IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: TripApp-amap-unsigned-ipa
+          path: ${{ runner.temp }}/TripApp-amap-unsigned.ipa
+          if-no-files-found: error
       - name: Save resolved AMap dependency versions
         uses: actions/upload-artifact@v4
         with:

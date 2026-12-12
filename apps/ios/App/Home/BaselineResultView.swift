@@ -30,6 +30,7 @@ struct BaselinePlans: Decodable, Sendable {
         let name: String
         let resolution: TravelReferenceReport.Resolution.Status
         let excluded: Bool
+        let place: TravelReferenceReport.Place?
     }
 
     struct Leg: Decodable, Sendable, Identifiable {
@@ -73,7 +74,7 @@ struct BaselineResultView: View {
                 AppStateView(title: session.errorMessage ?? "请先登录旅行账号", icon: "person.crop.circle")
             } else if let route {
                 AppCard { BaselineRouteSummary(route: route) }
-                RouteSchematic(title: "城际路线地图", stops: route.stops.map(\.name))
+                TripRouteMap(route: route)
                 AppSection(title: "城际分段与城市停留") {
                     ForEach(route.legs) { leg in BaselineRouteSegment(leg: leg, stops: route.stops) }
                 }
@@ -157,6 +158,10 @@ struct BaselineRouteSegment: View {
                     if let reason = reference.reason { AppText(reason.label, role: .caption) }
                     if !reference.trainNumbers.isEmpty {
                         AppText("参考车次 \(reference.trainNumbers.joined(separator: "、"))")
+                    }
+                    TransportCostReference(transport: reference)
+                    if reference.tollCny == nil && reference.railFares?.isEmpty != false {
+                        AppText("分段费用待核实", role: .caption, color: TripTheme.Palette.secondaryText)
                     }
                     Link("高德接口说明", destination: reference.sourceUrl)
                 }

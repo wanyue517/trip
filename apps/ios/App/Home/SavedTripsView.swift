@@ -175,7 +175,7 @@ struct SavedTripDetailView: View {
             }
             if let snapshot = trip?.snapshot {
                 AppSection(title: "路线总览") {
-                    RouteSchematic(title: snapshot.route.mode.title, stops: snapshot.route.stops.map(\.name))
+                    TripRouteMap(route: snapshot.route)
                     AppCard {
                         BaselineRouteSummary(route: snapshot.route)
                             .frame(maxWidth: .infinity, alignment: .leading)

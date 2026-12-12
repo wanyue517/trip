@@ -45,7 +45,7 @@ openssl pkcs12 -export -inkey ios-distribution.key -in ios-distribution.pem -out
 
 在 [GitHub Actions](https://github.com/wanyue517/trip/actions/workflows/ios-testflight.yml) 中选择 **Run workflow → main → Run workflow**。上传完成后到 **App Store Connect → App → TestFlight**，等 Apple 处理构建，填写页面要求的测试或合规信息，再将构建添加到内部测试组。用组内受邀账号登录 iPhone 的 TestFlight 安装。 [Apple 内部测试说明](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers/)
 
-需要验证原生地图时，在运行前勾选 `include_amap`。在真机打开「高德地图验证」，输入与测试包 Bundle ID 匹配的 iOS Key，以及已发布、包含高德 SDK 信息的应用隐私政策 HTTPS 地址。查看说明并同意后再加载底图。 [高德 iOS SDK 隐私说明](https://lbs.amap.com/api/ios-sdk/guide/create-project/note)
+要在路线详情和行程里启用原生高德地图，在 GitHub Actions 配置 `AMAP_IOS_KEY` Secret 和 `TRIP_PRIVACY_POLICY_URL` Variable。iOS Key 要匹配最终签名使用的 Bundle ID。隐私政策应为已发布的 HTTPS 页面并包含高德 SDK 信息。自行签名时下载 `TripApp-amap-unsigned-ipa`，使用 TestFlight 时勾选 `include_amap`。用户首次打开原生地图时会看到隐私说明。缺少原生地图配置时，页面可打开高德网页版。 [高德 iOS SDK 隐私说明](https://lbs.amap.com/api/ios-sdk/guide/create-project/note)
 
 ## 4. 按报错定位
 

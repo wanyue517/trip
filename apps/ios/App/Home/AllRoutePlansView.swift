@@ -28,7 +28,8 @@ struct AllRoutePlansView: View {
             }
             if let report, !report.options.isEmpty {
                 let current = report.options[min(selection, report.options.count - 1)]
-                RouteSchematic(title: "城际路线地图总览", stops: current.orderedStops)
+                TripRouteMapPreview(jobID: current.sourceJobId, stopNames: current.orderedStops, session: session)
+                    .id(current.sourceJobId)
                 ForEach(Array(report.options.enumerated()), id: \.offset) { entry in
                     planCard(entry.element, index: entry.offset)
                 }

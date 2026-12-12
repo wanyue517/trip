@@ -62,6 +62,12 @@ struct RouteComparisonReport: Decodable, Sendable {
         let insertedPlace: String?
         let transportBudget: Budget?
         let budgetAssessment: Assessment
+        let referenceCosts: ReferenceCosts?
+
+        var costLabel: String? {
+            if let total = transportBudget?.total { return total.yuan }
+            return referenceCosts?.label
+        }
 
         enum Mode: String, Decodable, Sendable {
             case driving = "DRIVING", rail = "RAIL"
@@ -97,6 +103,21 @@ struct RouteComparisonReport: Decodable, Sendable {
                 case .verification: "能否满足交通预算仍待核实"
                 }
             }
+        }
+    }
+
+    struct ReferenceCosts: Decodable, Sendable {
+        let lowestRailFareCny: Decimal?
+        let tollsSubtotalCny: Decimal?
+        let tollsComplete: Bool
+
+        var label: String? {
+            let yuan = Decimal.FormatStyle.Currency(code: "CNY")
+            if let fare = lowestRailFareCny { return "最低单段票价参考 \(fare.formatted(yuan)) / 人" }
+            if let tolls = tollsSubtotalCny {
+                return "\(tollsComplete ? "过路费参考" : "已知分段过路费") \(tolls.formatted(yuan)) / 车"
+            }
+            return nil
         }
     }
 
@@ -228,7 +249,12 @@ struct RouteComparisonView: View {
                 comparisonMetrics(result.options)
             }
             let focus = result.explanation?.notes.first { $0.optionId == "O\(current + 1)" }?.focus
-            optionCard(result.options[current], focus: focus)
+            let option = result.options[current]
+            if option.insertedPlace == nil {
+                TripRouteMapPreview(jobID: option.sourceJobId, stopNames: option.orderedStops, session: session)
+                    .id(option.sourceJobId)
+            }
+            optionCard(option, focus: focus)
         }
     }
 
@@ -296,7 +322,7 @@ struct RouteComparisonView: View {
                     AppText(option.strategy.title, role: .card)
                     AppText(option.inTransitSeconds.map { minutes($0) } ?? "耗时待核实",
                             role: .caption, color: TripTheme.Palette.secondaryText)
-                    AppText(option.transportBudget?.total?.yuan ?? "交通费用待核实",
+                    AppText(option.costLabel ?? "交通费用待核实",
                             role: .caption, color: TripTheme.Palette.secondaryText)
                 }
                 .padding(TripTheme.Space.medium)
@@ -332,6 +358,7 @@ struct RouteComparisonView: View {
                 if let total = option.transportBudget?.total {
                     AppText("全团交通\(option.transportBudget?.estimated == true ? "估算" : "参考") \(total.yuan)")
                 } else {
+                    if let reference = option.referenceCosts?.label { AppText(reference) }
                     if let subtotal = option.transportBudget?.knownSubtotal { AppText("已知交通小计 \(subtotal.yuan)") }
                     let gaps = option.transportBudget?.missing ?? []
                     if gaps.contains(where: \.priceMissing) { AppText("部分交通费用待核实") }

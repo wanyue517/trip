@@ -33,6 +33,7 @@ archive_args=(
 )
 if [[ "${TRIP_USE_AMAP:-false}" == true ]]; then
     archive_args+=('GCC_PREPROCESSOR_DEFINITIONS=$(inherited) TRIP_REQUIRE_AMAP=1')
+    archive_args+=("TRIP_AMAP_IOS_KEY=${AMAP_IOS_KEY:-}" "TRIP_PRIVACY_POLICY_URL=${TRIP_PRIVACY_POLICY_URL:-}")
 fi
 check_archive() {
     local app="$archive/Products/Applications/TripApp.app"

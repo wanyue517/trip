@@ -48,9 +48,10 @@ class AmapReferencesTest {
     void keepsDrivingDistanceButNeverSubstitutesItForRailOrPrice() {
         var source = cityPair((path, parameters) -> switch (path) {
             case AmapReferences.DRIVING -> {
-                assertEquals("cost", parameters.get("show_fields"));
+                assertEquals("cost,polyline", parameters.get("show_fields"));
                 yield json.readTree("""
-                    {"route":{"paths":[{"distance":"145000","cost":{"duration":"7800","tolls":"0"}}]}}
+                    {"route":{"paths":[{"distance":"145000","cost":{"duration":"7800","tolls":"0"},
+                    "steps":[{"polyline":"104.0665,30.5723;104.01,30.1"},{"polyline":"104.01,30.1;103.766,29.552"}]}]}}
                     """);
             }
             case AmapReferences.RAIL -> json.readTree("""
@@ -64,6 +65,9 @@ class AmapReferencesTest {
         assertEquals(7800, result.driving().durationSeconds());
         assertEquals(145000, result.driving().distanceMeters());
         assertNull(result.driving().totalPriceCny());
+        assertEquals(java.math.BigDecimal.ZERO, result.driving().tollCny());
+        assertEquals(3, result.driving().shape().size());
+        assertEquals(result.destination().place().coordinate(), result.driving().shape().get(2));
         assertEquals(AmapReferences.Evidence.UNVERIFIED, result.rail().evidence());
         assertNull(result.rail().durationSeconds());
         assertNull(result.rail().totalPriceCny());
@@ -75,8 +79,10 @@ class AmapReferencesTest {
             if (path.equals(AmapReferences.DRIVING)) { throw new AmapReferences.Unavailable(); }
             assertEquals("成都市", parameters.get("city"));
             assertEquals("乐山市", parameters.get("cityd"));
+            assertEquals("all", parameters.get("extensions"));
             return json.readTree("""
-                {"route":{"transits":[{"duration":"6400","segments":[{"railway":{"trip":"C6251"}}]}]}}
+                {"route":{"transits":[{"duration":"6400","cost":"91","segments":[{"railway":{"trip":"C6251",
+                "spaces":[{"code":"13","cost":"46.50"},{"code":12,"cost":65},{"code":"21","cost":"0"},{"code":"9","cost":"bad"}]}}]}]}}
                 """);
         });
         var result = new AmapReferences(source).query("成都", "乐山");
@@ -84,6 +90,26 @@ class AmapReferencesTest {
         assertEquals(List.of("C6251"), result.rail().trainNumbers());
         assertEquals("TRANSIT_ITINERARY", result.rail().durationScope());
         assertEquals(6400, result.rail().durationSeconds());
+        assertEquals(List.of(new AmapReferences.RailFare("C6251", "13", new java.math.BigDecimal("46.50")),
+            new AmapReferences.RailFare("C6251", "12", new java.math.BigDecimal("65"))), result.rail().railFares());
+        assertNull(result.rail().totalPriceCny());
+
+        var intent = new IntentDetails("成都", "乐山", null, null, 2, List.of(), List.of());
+        var route = new BaselineRoutes(new AmapReferences(source)).generate(intent, AmapReferences.Mode.RAIL, () -> true);
+        var option = PlanComparison.compare("1", List.of(new PlanComparison.Baseline("1", route)), null, null, false)
+            .options().get(0);
+        assertEquals(new java.math.BigDecimal("46.50"), option.referenceCosts().lowestRailFareCny());
+        assertNull(option.transportBudget().total());
+    }
+
+    @Test
+    void readsSavedTransportWithoutGeometryOrFareFields() {
+        var transport = json.readValue("""
+            {"mode":"RAIL","evidence":"VERIFIED_REFERENCE","durationSeconds":6400,"trainNumbers":["C6251"]}
+            """, AmapReferences.Transport.class);
+        assertTrue(transport.shape().isEmpty());
+        assertTrue(transport.railFares().isEmpty());
+        assertNull(transport.tollCny());
     }
 
     @Test

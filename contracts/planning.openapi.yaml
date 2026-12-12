@@ -324,6 +324,14 @@ components:
             - $ref: '#/components/schemas/BudgetSummary'
             - type: 'null'
         budgetAssessment: {$ref: '#/components/schemas/BudgetAssessment'}
+        referenceCosts:
+          type: [object, 'null']
+          description: Partial provider quotes, independent of the group budget.
+          required: [lowestRailFareCny, tollsSubtotalCny, tollsComplete]
+          properties:
+            lowestRailFareCny: {type: [number, 'null'], exclusiveMinimum: 0}
+            tollsSubtotalCny: {type: [number, 'null'], minimum: 0}
+            tollsComplete: {type: boolean}
     Detour:
       type: object
       required: [name, status, stayMinutes, scoredDimensions]

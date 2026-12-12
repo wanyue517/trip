@@ -87,9 +87,10 @@ class TripRepository {
         db.update("""
             INSERT INTO transport_leg(id, trip_version_id, leg_key, from_node_key, to_node_key, mode,
                                       duration_min, verification, geometry_type)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'SCHEMATIC')
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, id, version, "leg-" + leg.from(), nodeKey(leg.from()), nodeKey(leg.to()), mode.name(),
-            duration == null ? null : (duration + 59) / 60, verification);
+            duration == null ? null : (duration + 59) / 60, verification,
+            leg.reference() != null && !leg.reference().shape().isEmpty() ? "POLYLINE" : "SCHEMATIC");
     }
 
     private static SavedTrip.Summary summary(ResultSet row) throws SQLException {

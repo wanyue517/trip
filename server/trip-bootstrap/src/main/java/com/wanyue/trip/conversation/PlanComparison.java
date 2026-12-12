@@ -80,7 +80,7 @@ final class PlanComparison {
             : candidate.inTransitSeconds() + candidate.addedStayMinutes() * 60L;
         result.add(new Option(strategy, candidate.jobId(), candidate.mode(), candidate.stops().stream().map(Stop::name).toList(),
             candidate.inTransitSeconds(), candidate.knownTravelSeconds(), candidate.unknownLegs(), candidate.addedStayMinutes(),
-            includingStay, candidate.detourName(), candidate.budget(), budget(candidate, cap, strict)));
+            includingStay, candidate.detourName(), candidate.budget(), budget(candidate, cap, strict), candidate.referenceCosts()));
         return true;
     }
 
@@ -92,7 +92,19 @@ final class PlanComparison {
     private static Candidate fromBaseline(Baseline baseline) {
         var route = baseline.route();
         return new Candidate(baseline.jobId(), route.mode(), stops(route), route.doorToDoorSeconds(),
-            route.knownTravelSeconds(), route.unknownLegCount(), 0, null, route.transportBudget());
+            route.knownTravelSeconds(), route.unknownLegCount(), 0, null, route.transportBudget(), referenceCosts(route));
+    }
+
+    private static ReferenceCosts referenceCosts(BaselineRoutes.Route route) {
+        var legs = route.legs().stream().filter(leg -> leg.status() != BaselineRoutes.LegStatus.SAME_LOCATION).toList();
+        var references = legs.stream().map(BaselineRoutes.Leg::reference).filter(java.util.Objects::nonNull).toList();
+        if (route.mode() == AmapReferences.Mode.RAIL) {
+            return references.stream().flatMap(reference -> reference.railFares().stream()).map(AmapReferences.RailFare::priceCny)
+                .min(BigDecimal::compareTo).map(price -> new ReferenceCosts(price, null, false)).orElse(null);
+        }
+        var tolls = references.stream().map(AmapReferences.Transport::tollCny).filter(java.util.Objects::nonNull).toList();
+        return tolls.isEmpty() ? null
+            : new ReferenceCosts(null, tolls.stream().reduce(BigDecimal.ZERO, BigDecimal::add), tolls.size() == legs.size());
     }
 
     private static Candidate fromDetours(Detours detours) {
@@ -116,7 +128,7 @@ final class PlanComparison {
             .toList();
         var budget = RouteBudget.calculate(charges, new RouteBudget.Quantities(null, null, null, null), null);
         return new Candidate(baseline.jobId(), route.mode(), List.copyOf(orderedStops), travel, travel,
-            0, proposal.stayMinutes(), proposal.name(), budget);
+            0, proposal.stayMinutes(), proposal.name(), budget, null);
     }
 
     private static List<Stop> stops(BaselineRoutes.Route route) {
@@ -149,10 +161,11 @@ final class PlanComparison {
     record Option(Strategy strategy, String sourceJobId, AmapReferences.Mode mode, List<String> orderedStops,
                   Long inTransitSeconds, Long knownTravelSeconds, int unknownLegs, int addedStayMinutes,
                   Long timeIncludingAddedStaySeconds, String insertedPlace, RouteBudget.Summary transportBudget,
-                  RouteBudget.Assessment budgetAssessment) {}
+                  RouteBudget.Assessment budgetAssessment, ReferenceCosts referenceCosts) {}
+    record ReferenceCosts(BigDecimal lowestRailFareCny, BigDecimal tollsSubtotalCny, boolean tollsComplete) {}
     private record Stop(String name, String key) {}
     private record Signature(AmapReferences.Mode mode, List<String> stops) {}
     private record Candidate(String jobId, AmapReferences.Mode mode, List<Stop> stops, Long inTransitSeconds,
                              Long knownTravelSeconds, int unknownLegs, int addedStayMinutes, String detourName,
-                             RouteBudget.Summary budget) {}
+                             RouteBudget.Summary budget, ReferenceCosts referenceCosts) {}
 }

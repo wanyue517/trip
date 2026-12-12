@@ -4,7 +4,7 @@ on:
     inputs:
       include_amap:
         type: boolean
-        description: Include the optional native AMap PoC
+        description: Include native AMap route maps
         default: false
 
 permissions:
@@ -35,6 +35,8 @@ jobs:
         working-directory: apps/ios
         env:
           IOS_BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID }}
+          AMAP_IOS_KEY: ${{ secrets.AMAP_IOS_KEY }}
+          TRIP_PRIVACY_POLICY_URL: ${{ vars.TRIP_PRIVACY_POLICY_URL }}
           APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
           IOS_DISTRIBUTION_CERTIFICATE_BASE64: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE_BASE64 }}
           IOS_DISTRIBUTION_CERTIFICATE_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE_PASSWORD }}

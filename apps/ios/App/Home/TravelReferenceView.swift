@@ -46,6 +46,11 @@ struct TravelReferenceReport: Decodable, Sendable {
         let longitude: Double
         let latitude: Double
         let crs: String
+
+        var isGaode: Bool {
+            crs == "GCJ-02" && (-180...180).contains(longitude) && (-90...90).contains(latitude)
+                && (longitude != 0 || latitude != 0)
+        }
     }
 
     struct Transport: Decodable, Sendable {
@@ -56,6 +61,9 @@ struct TravelReferenceReport: Decodable, Sendable {
         let durationSeconds: Int?
         let distanceMeters: Int?
         let trainNumbers: [String]
+        let tollCny: Decimal?
+        let railFares: [RailFare]?
+        let shape: [Coordinate]?
 
         enum Evidence: String, Decodable, Sendable { case reference = "VERIFIED_REFERENCE", unverified = "UNVERIFIED" }
         enum Reason: String, Decodable, Sendable {
@@ -73,6 +81,54 @@ struct TravelReferenceReport: Decodable, Sendable {
                 case .sameLocation: "两个地点匹配到同一坐标"
                 }
             }
+        }
+    }
+
+    struct RailFare: Decodable, Sendable {
+        let trainNumber: String
+        let seatCode: String
+        let priceCny: Decimal
+
+        var seatName: String {
+            switch seatCode {
+            case "0": "席别未分"
+            case "9": "特等座"
+            case "10": "硬座"
+            case "11": "软座"
+            case "12": "一等座"
+            case "13": "二等座"
+            case "14": "硬卧上铺"
+            case "15": "硬卧中铺"
+            case "16": "硬卧下铺"
+            case "17": "软卧上铺"
+            case "18": "软卧下铺"
+            case "19": "高级软卧上铺"
+            case "20": "高级软卧下铺"
+            case "21": "商务座"
+            default: "席别 \(seatCode)"
+            }
+        }
+    }
+}
+
+struct TransportCostReference: View {
+    let transport: TravelReferenceReport.Transport
+
+    var body: some View {
+        if let toll = transport.tollCny {
+            AppText("过路费参考 \(toll.formatted(.currency(code: "CNY"))) / 车")
+            AppText("油费与停车费另计", role: .caption, color: TripTheme.Palette.secondaryText)
+        }
+        if let fares = transport.railFares, !fares.isEmpty {
+            ForEach(Array(fares.enumerated()), id: \.offset) { entry in
+                let fare = entry.element
+                AppText("\(fare.trainNumber) · \(fare.seatName) · \(fare.priceCny.formatted(.currency(code: "CNY")))")
+            }
+            let unpriced = transport.trainNumbers.filter { train in !fares.contains(where: { $0.trainNumber == train }) }
+            if !unpriced.isEmpty {
+                AppText("\(unpriced.joined(separator: "、")) 票价待核实", role: .caption, color: TripTheme.Palette.secondaryText)
+            }
+            AppText("每人参考价，实际票价和余票以购票时查询为准", role: .caption, color: TripTheme.Palette.secondaryText)
         }
     }
 }
@@ -151,7 +207,10 @@ struct TravelReferenceView: View {
                         if !value.trainNumbers.isEmpty {
                             AppText("参考车次 \(value.trainNumbers.joined(separator: "、"))")
                         }
-                        AppText("费用及实际出行条件待核实", role: .caption, color: TripTheme.Palette.secondaryText)
+                        TransportCostReference(transport: value)
+                        if value.tollCny == nil && value.railFares?.isEmpty != false {
+                            AppText("费用待核实", role: .caption, color: TripTheme.Palette.secondaryText)
+                        }
                     } else {
                         AppTag(text: "待核实")
                         if let reason = value.reason { AppText(reason.label, color: TripTheme.Palette.secondaryText) }

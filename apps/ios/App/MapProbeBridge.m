@@ -7,16 +7,29 @@
 #import <MAMapKit/MAMapKit.h>
 
 @interface TripMapProbeContainer : UIView <MAMapViewDelegate>
-- (nullable instancetype)initWithMap;
+@property (nonatomic, strong) MAMapView *map;
+@property (nonatomic, strong) NSMutableDictionary<NSNumber *, MAPointAnnotation *> *stops;
+@property (nonatomic, strong) NSMutableSet<MAPolyline *> *schematics;
+@property (nonatomic) BOOL fitted;
+@property (nonatomic, copy, nullable) void (^onFailure)(void);
+- (nullable instancetype)initWithStops:(NSArray<NSDictionary<NSString *, id> *> *)stops
+                                lines:(NSArray<NSDictionary<NSString *, id> *> *)lines
+                            onFailure:(void (^ _Nullable)(void))onFailure;
 @end
 
 @implementation TripMapProbeContainer
-- (nullable instancetype)initWithMap {
+- (nullable instancetype)initWithStops:(NSArray<NSDictionary<NSString *, id> *> *)stops
+                                lines:(NSArray<NSDictionary<NSString *, id> *> *)lines
+                            onFailure:(void (^ _Nullable)(void))onFailure {
     self = [super initWithFrame:CGRectZero];
     if (!self) { return nil; }
 
     MAMapView *map = [[MAMapView alloc] initWithFrame:CGRectZero];
     if (!map) { return nil; }
+    self.map = map;
+    self.stops = [NSMutableDictionary dictionary];
+    self.schematics = [NSMutableSet set];
+    self.onFailure = onFailure;
     map.delegate = self;
     map.showsUserLocation = NO;
     map.translatesAutoresizingMaskIntoConstraints = NO;
@@ -28,23 +41,43 @@
         [map.bottomAnchor constraintEqualToAnchor:self.bottomAnchor]
     ]];
 
-    // Approximate fixture markers and a schematic line, in the SDK's GCJ-02 space.
-    CLLocationCoordinate2D points[] = {
-        CLLocationCoordinate2DMake(30.66, 104.06),
-        CLLocationCoordinate2DMake(29.57, 103.76)
-    };
-    NSArray<NSString *> *names = @[@"成都 · 示例节点", @"乐山 · 示例节点"];
-    for (NSUInteger i = 0; i < names.count; i++) {
+    for (NSDictionary *stop in stops) {
         MAPointAnnotation *point = [[MAPointAnnotation alloc] init];
-        point.coordinate = points[i];
-        point.title = names[i];
+        point.coordinate = CLLocationCoordinate2DMake([stop[@"latitude"] doubleValue], [stop[@"longitude"] doubleValue]);
+        point.title = stop[@"name"];
+        self.stops[stop[@"index"]] = point;
         [map addAnnotation:point];
     }
-    MAPolyline *line = [MAPolyline polylineWithCoordinates:points count:2];
-    if (line) { [map addOverlay:line]; }
-    [map setRegion:MACoordinateRegionMake(CLLocationCoordinate2DMake(30.12, 103.91),
-                                         MACoordinateSpanMake(1.85, 1.25)) animated:NO];
+    for (NSDictionary *line in lines) {
+        NSArray<NSArray<NSNumber *> *> *points = line[@"points"];
+        if (points.count < 2) { continue; }
+        NSMutableData *data = [NSMutableData dataWithLength:points.count * sizeof(CLLocationCoordinate2D)];
+        CLLocationCoordinate2D *coordinates = data.mutableBytes;
+        for (NSUInteger i = 0; i < points.count; i++) {
+            coordinates[i] = CLLocationCoordinate2DMake(points[i][0].doubleValue, points[i][1].doubleValue);
+        }
+        MAPolyline *overlay = [MAPolyline polylineWithCoordinates:coordinates count:points.count];
+        if (!overlay) { continue; }
+        if ([line[@"schematic"] boolValue]) { [self.schematics addObject:overlay]; }
+        [map addOverlay:overlay];
+    }
     return self;
+}
+
+- (void)mapViewDidFailLoadingMap:(MAMapView *)mapView withError:(NSError *)error {
+    if (self.onFailure) { self.onFailure(); }
+}
+
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    if (self.fitted || CGRectIsEmpty(self.map.bounds)) { return; }
+    self.fitted = YES;
+    NSArray<MAPointAnnotation *> *stops = self.stops.allValues;
+    if (stops.count == 1) {
+        [self.map setRegion:MACoordinateRegionMake(stops.firstObject.coordinate, MACoordinateSpanMake(0.1, 0.1)) animated:NO];
+    } else if (stops.count > 1) {
+        [self.map showAnnotations:stops edgePadding:UIEdgeInsetsMake(32, 32, 44, 32) animated:NO];
+    }
 }
 
 - (MAAnnotationView *)mapView:(MAMapView *)mapView viewForAnnotation:(id<MAAnnotation>)annotation {
@@ -60,8 +93,9 @@
 - (MAOverlayRenderer *)mapView:(MAMapView *)mapView rendererForOverlay:(id<MAOverlay>)overlay {
     if (![overlay isKindOfClass:MAPolyline.class]) { return nil; }
     MAPolylineRenderer *renderer = [[MAPolylineRenderer alloc] initWithPolyline:(MAPolyline *)overlay];
-    renderer.strokeColor = UIColor.systemBlueColor;
-    renderer.lineWidth = 4;
+    BOOL schematic = [self.schematics containsObject:(MAPolyline *)overlay];
+    renderer.strokeColor = schematic ? UIColor.systemGrayColor : UIColor.systemBlueColor;
+    renderer.lineWidth = schematic ? 3 : 4;
     return renderer;
 }
 @end
@@ -81,14 +115,33 @@
 }
 
 + (nullable UIView *)makeMapWithAPIKey:(NSString *)apiKey {
+    return [self makeRouteMapWithAPIKey:apiKey stops:@[
+        @{@"latitude": @30.66, @"longitude": @104.06, @"index": @0, @"name": @"成都 · 示例节点"},
+        @{@"latitude": @29.57, @"longitude": @103.76, @"index": @1, @"name": @"乐山 · 示例节点"}
+    ] lines:@[@{@"points": @[@[@30.66, @104.06], @[@29.57, @103.76]], @"schematic": @YES}] onFailure:nil];
+}
+
++ (nullable UIView *)makeRouteMapWithAPIKey:(NSString *)apiKey
+                                    stops:(NSArray<NSDictionary<NSString *, id> *> *)stops
+                                    lines:(NSArray<NSDictionary<NSString *, id> *> *)lines
+                                onFailure:(void (^ _Nullable)(void))onFailure {
 #if TRIP_HAS_AMAP
     [MAMapView updatePrivacyShow:AMapPrivacyShowStatusDidShow privacyInfo:AMapPrivacyInfoStatusDidContain];
     [MAMapView updatePrivacyAgree:AMapPrivacyAgreeStatusDidAgree];
     AMapServices.sharedServices.enableHTTPS = YES;
     AMapServices.sharedServices.apiKey = apiKey;
-    return [[TripMapProbeContainer alloc] initWithMap];
+    return [[TripMapProbeContainer alloc] initWithStops:stops lines:lines onFailure:onFailure];
 #else
     return nil;
+#endif
+}
+
++ (void)selectStop:(NSInteger)index onMap:(UIView *)map {
+#if TRIP_HAS_AMAP
+    if (![map isKindOfClass:TripMapProbeContainer.class]) { return; }
+    TripMapProbeContainer *container = (TripMapProbeContainer *)map;
+    MAPointAnnotation *stop = container.stops[@(index)];
+    if (stop) { [container.map selectAnnotation:stop animated:YES]; }
 #endif
 }
 @end
