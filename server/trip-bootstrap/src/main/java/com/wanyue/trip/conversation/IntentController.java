@@ -10,8 +10,6 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.DateTimeException;
 import java.time.ZoneId;
-import java.util.ArrayList;
-import java.util.Collections;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -27,17 +25,15 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Profile("auth & !poc")
 class IntentController {
-    private final IntentSnapshots snapshots;
-    private final IntentModel model;
+    private final IntentService service;
 
-    IntentController(IntentSnapshots snapshots, IntentModel model) {
-        this.snapshots = snapshots;
-        this.model = model;
+    IntentController(IntentService service) {
+        this.service = service;
     }
 
     @GetMapping("/api/v1/ai/conversations/{id}/intent")
     R<CurrentIntent> current(@AuthenticationPrincipal Jwt principal, @PathVariable long id, HttpServletResponse response) {
-        return ok(response, new CurrentIntent(snapshots.current(Long.parseLong(principal.getSubject()), id)));
+        return ok(response, new CurrentIntent(service.current(Long.parseLong(principal.getSubject()), id)));
     }
 
     @PostMapping("/api/v1/ai/intents/parse")
@@ -46,32 +42,14 @@ class IntentController {
         long owner = Long.parseLong(principal.getSubject());
         long conversationId = id(body.conversationId());
         ZoneId zone = zone(body.timeZone());
-        var current = snapshots.current(owner, conversationId);
-        int version = current == null ? 0 : current.version();
-        if (body.baseIntentVersion() != null && body.baseIntentVersion() != version) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT);
-        }
-        var recent = snapshots.recent(owner, conversationId, body.mode() == Mode.MODEL ? 4 : 1);
-        String latestMessage = recent.isEmpty() ? null : recent.get(0).id();
-        if (body.messageId() != null && !body.messageId().equals(latestMessage)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT);
-        }
-        IntentDetails proposed;
-        if (body.mode() == Mode.MODEL) {
-            if (recent.isEmpty()) { throw new ResponseStatusException(HttpStatus.BAD_REQUEST); }
-            var history = new ArrayList<>(recent.stream().map(IntentSnapshots.Source::content).toList());
-            Collections.reverse(history);
-            proposed = model.extract(history, snapshots.priorConfirmed(owner, conversationId), zone);
-        } else {
-            proposed = current == null ? IntentDetails.empty() : current.details();
-        }
-        return ok(response, snapshots.saveDraft(owner, conversationId, version, latestMessage, zone.getId(), proposed));
+        return ok(response, service.prepare(owner, conversationId, body.messageId(), body.baseIntentVersion(),
+            zone, body.mode() == Mode.MODEL));
     }
 
     @PatchMapping("/api/v1/ai/intents/{id}")
     R<IntentSnapshots.Snapshot> confirm(@AuthenticationPrincipal Jwt principal, @PathVariable long id,
                                         @Valid @RequestBody IntentDetails body, HttpServletResponse response) {
-        return ok(response, snapshots.confirm(Long.parseLong(principal.getSubject()), id, body.normalize(true)));
+        return ok(response, service.confirm(Long.parseLong(principal.getSubject()), id, body));
     }
 
     private long id(String value) {

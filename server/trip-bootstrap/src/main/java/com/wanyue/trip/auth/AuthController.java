@@ -18,43 +18,35 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @Profile("auth & !poc")
 class AuthController {
     private final AuthService service;
-    private final AuthRateLimiter limiter;
+    private final AuthAccessService access;
 
-    AuthController(AuthService service, AuthRateLimiter limiter) {
+    AuthController(AuthService service, AuthAccessService access) {
         this.service = service;
-        this.limiter = limiter;
+        this.access = access;
     }
 
     @PostMapping("/api/v1/auth/register")
     @ResponseStatus(HttpStatus.CREATED)
     R<AuthService.TokenResponse> register(@Valid @RequestBody Registration body, HttpServletRequest request,
                                           HttpServletResponse response) {
-        String username = AuthService.normalizeUsername(body.username());
-        limit("register", request, username);
-        return ok(response, service.register(username, body.password(), body.inviteCode().strip()));
+        return ok(response, access.register(request.getRemoteAddr(), body.username(), body.password(), body.inviteCode()));
     }
 
     @PostMapping("/api/v1/auth/login")
     R<AuthService.TokenResponse> login(@Valid @RequestBody Login body, HttpServletRequest request,
                                        HttpServletResponse response) {
-        String username = AuthService.normalizeUsername(body.username());
-        limit("login", request, username);
-        return ok(response, service.login(username, body.password()));
+        return ok(response, access.login(request.getRemoteAddr(), body.username(), body.password()));
     }
 
     @PostMapping("/api/v1/auth/token/refresh")
     R<AuthService.TokenResponse> refresh(@Valid @RequestBody Refresh body, HttpServletRequest request,
                                          HttpServletResponse response) {
-        limiter.requireAvailable(limiter.count("refresh-ip", request.getRemoteAddr()), 60);
-        var result = service.refresh(body.refreshToken())
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
-        return ok(response, result);
+        return ok(response, access.refresh(request.getRemoteAddr(), body.refreshToken()));
     }
 
     @PostMapping("/api/v1/auth/logout")
@@ -77,11 +69,6 @@ class AuthController {
     R<TravelPreferences> updatePreferences(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody TravelPreferences body,
                                           HttpServletResponse response) {
         return ok(response, service.updatePreferences(Long.parseLong(jwt.getSubject()), body));
-    }
-
-    private void limit(String scope, HttpServletRequest request, String username) {
-        limiter.requireAvailable(limiter.count(scope + "-ip", request.getRemoteAddr()), 30);
-        limiter.requireAvailable(limiter.count(scope + "-account", username), 10);
     }
 
     private <T> R<T> ok(HttpServletResponse response, T data) {

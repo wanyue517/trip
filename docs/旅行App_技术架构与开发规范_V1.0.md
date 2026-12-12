@@ -173,6 +173,10 @@ trip-app/
 
 ## 5. 服务端领域模块与业务服务
 
+现有服务端按业务模块组织，并在每个模块内落实 Spring MVC 分层。Controller 负责参数绑定、鉴权主体、HTTP 状态、缓存头及 JSON 或 SSE 响应。Service 负责用例编排、资源所有权、业务校验和事务。Repository 与 Mapper 负责 SQL、数据库行映射及持久化序列化，外部交通和模型通过现有适配器接入。
+
+规划任务的租约、取消、候选落库和事件记录由 `PlanningJobs` 管理事务，`PlanningRepository` 执行 SQL。意图版本、消息一致性和确认回放由 `IntentSnapshots` 保持，`IntentRepository` 负责快照持久化。`MvcArchitectureTest` 检查 Controller 的业务依赖以及持久化客户端的层级。客户端继续使用原有 HTTP 路径、响应结构和 SSE 事件。
+
 | 模块 | 服务/职责 | 依赖与边界 |
 |---|---|---|
 | auth | LoginService、TokenService、InviteService | 用户、登录限流、刷新会话、注销；注册邀请码与行程邀请分别管理 |

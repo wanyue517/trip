@@ -36,7 +36,7 @@ class ConversationRepository {
             """, (row, index) -> conversation(row), ownerId, conversationId).stream().findFirst();
     }
 
-    List<Message> messages(long ownerId, long conversationId, long upperId, int limit) {
+    List<ConversationMessage> messages(long ownerId, long conversationId, long upperId, int limit) {
         return db.query("""
             SELECT m.id, m.`role`, m.content, m.created_at
               FROM ai_message m JOIN ai_conversation c ON m.conversation_id = c.id
@@ -76,13 +76,13 @@ class ConversationRepository {
             """, (row, index) -> row.getLong(1), conversationId, ownerId).isEmpty();
     }
 
-    Optional<Message> findMessage(long conversationId, String clientId) {
+    Optional<ConversationMessage> findMessage(long conversationId, String clientId) {
         return db.query("""
             SELECT id, `role`, content, created_at FROM ai_message WHERE conversation_id = ? AND client_message_id = ?
             """, (row, index) -> message(row), conversationId, clientId).stream().findFirst();
     }
 
-    Message insertMessage(long conversationId, String clientId, String content) {
+    ConversationMessage insertMessage(long conversationId, String clientId, String content) {
         db.update("""
             INSERT INTO ai_message(id, conversation_id, `role`, content, client_message_id)
             VALUES (?, ?, 'user', ?, ?)
@@ -100,8 +100,8 @@ class ConversationRepository {
         return new Conversation(row.getString("id"), row.getString("title"), instant(row, "updated_at"));
     }
 
-    private Message message(ResultSet row) throws SQLException {
-        return new Message(row.getString("id"), row.getString("role"), row.getString("content"),
+    private ConversationMessage message(ResultSet row) throws SQLException {
+        return new ConversationMessage(row.getString("id"), row.getString("role"), row.getString("content"),
             instant(row, "created_at"));
     }
 
@@ -109,7 +109,5 @@ class ConversationRepository {
         return row.getObject(column, LocalDateTime.class).toInstant(ZoneOffset.UTC).toString();
     }
 
-    record Conversation(String id, String title, String updatedAt) {}
-    record Message(String id, String role, String content, String createdAt) {}
     record Creation(Conversation conversation, byte[] fingerprint, boolean archived) {}
 }
