@@ -33,9 +33,10 @@ struct HomeView: View {
             }
         }
         .navigationDestination(isPresented: $speech) {
-            SpeechInputView(initialText: draft) { updated in updateDraft(updated) }
+            SpeechInputView(initialText: draft) { updated in draft = updated }
         }
         .onAppear(perform: loadDraft)
+        .onChange(of: draft) { _, value in persistDraft(value) }
     }
 
     private var hero: some View {
@@ -56,7 +57,6 @@ struct HomeView: View {
             NavigationLink(draft.isEmpty ? "开始规划" : "继续编辑草稿") {
                 DraftPreviewView(draft: $draft, requestID: $draftRequestID,
                                  storageError: $draftStorageError, session: session)
-                    .onChange(of: draft) { _, value in persistDraft(value) }
             }
             .buttonStyle(AppActionStyle(variant: .primary, large: true))
         }
@@ -90,12 +90,6 @@ struct HomeView: View {
         } catch {
             draftStorageError = true
         }
-    }
-
-    private func updateDraft(_ text: String) {
-        guard draft != text else { return }
-        draft = text
-        persistDraft(text)
     }
 
     private func persistDraft(_ text: String) {

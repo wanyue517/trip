@@ -8,14 +8,8 @@ struct TripShell: View {
 
     var body: some View {
         TabView(selection: $tab) {
-            NavigationStack {
-                HomeView(ownerID: draftOwner, localStore: localStore, session: account,
-                         showFootprints: { tab = .footprints })
-                    .toolbar(.hidden, for: .navigationBar)
-                    .safeAreaInset(edge: .bottom, spacing: 0) { AppTabBar(selection: $tab) }
-            }
-            .id(draftOwner)
-            .tag(TripTab.home)
+            HomeTab(ownerID: draftOwner, localStore: localStore, session: account, tab: $tab)
+                .tag(TripTab.home)
 
             NavigationStack {
                 AppScaffold {
@@ -71,6 +65,23 @@ struct TripShell: View {
 
     private var draftOwner: String {
         account.user.map { "account:" + account.serviceAddress + "#" + $0.id } ?? "guest"
+    }
+}
+
+private struct HomeTab: View {
+    let ownerID: String
+    let localStore: ModelContainer?
+    let session: AccountSession
+    @Binding var tab: TripTab
+
+    var body: some View {
+        NavigationStack {
+            HomeView(ownerID: ownerID, localStore: localStore, session: session,
+                     showFootprints: { tab = .footprints })
+                .toolbar(.hidden, for: .navigationBar)
+                .safeAreaInset(edge: .bottom, spacing: 0) { AppTabBar(selection: $tab) }
+        }
+        .id(ownerID)
     }
 }
 

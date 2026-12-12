@@ -85,7 +85,9 @@ final class AccountFlowTests: XCTestCase {
         enter("sampleinvite", in: invitation, app: app)
         XCTAssertEqual(invitation.value as? String, "sampleinvite")
         let register = app.buttons["注册并登录"]
-        if !register.isHittable { app.swipeUp() }
+        for _ in 0..<3 where !register.isHittable { app.swipeUp() }
+        XCTAssertTrue(register.isEnabled)
+        XCTAssertTrue(register.isHittable)
         register.tap()
 
         let profile = app.staticTexts["account-profile-name"]
