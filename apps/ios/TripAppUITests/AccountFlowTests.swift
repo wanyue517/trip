@@ -18,12 +18,12 @@ final class AccountFlowTests: XCTestCase {
         XCTAssertEqual(profile.label, "测试旅客")
         verifyTravelPreferences(in: app)
         app.buttons["退出登录"].tap()
-        XCTAssertTrue(app.textFields["账号名"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.textFields["账号名称"].waitForExistence(timeout: 8))
 
         app.terminate()
         app.launch()
         openAccount(app, title: "账号与登录")
-        XCTAssertTrue(app.textFields["账号名"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.textFields["账号名称"].waitForExistence(timeout: 8))
     }
 
     @MainActor
@@ -33,7 +33,7 @@ final class AccountFlowTests: XCTestCase {
         app.launch()
         guard registerFixture(in: app) else { return }
         app.navigationBars.buttons.firstMatch.tap()
-        app.buttons["规划"].tap()
+        app.buttons["行程"].tap()
         let item = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "周末旅行测试")).firstMatch
         XCTAssertTrue(item.waitForExistence(timeout: 8))
         item.tap()
@@ -68,18 +68,36 @@ final class AccountFlowTests: XCTestCase {
     }
 
     @MainActor
+    func testHomeSendingUsesConversationDirectly() {
+        let app = XCUIApplication()
+        app.launchEnvironment["TRIP_AUTH_FIXTURE_ID"] = UUID().uuidString
+        app.launch()
+        guard registerFixture(in: app) else { return }
+        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["首页"].tap()
+
+        let prompt = app.descendants(matching: .any).matching(identifier: "planner-home-prompt").firstMatch
+        enter("Chengdu", in: prompt, app: app)
+        let generate = app.buttons["生成旅行路线"]
+        XCTAssertTrue(generate.isEnabled)
+        generate.tap()
+        XCTAssertTrue(app.buttons["发送消息"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.navigationBars["旅行草稿"].exists)
+    }
+
+    @MainActor
     private func registerFixture(in app: XCUIApplication) -> Bool {
         openAccount(app, title: "账号与登录")
-        app.buttons["受邀注册"].tap()
-        let username = app.textFields["账号名"]
+        app.buttons["邀请码激活"].tap()
+        let username = app.textFields["账号名称"]
         let invitation = app.textFields["邀请码"]
-        let password = app.secureTextFields["密码"]
+        let password = app.secureTextFields["访问密码"]
         enter("traveler", in: username, app: app)
         XCTAssertEqual(username.value as? String, "traveler")
         XCTAssertTrue(password.exists)
         enter("sampleinvite", in: invitation, app: app)
         XCTAssertEqual(invitation.value as? String, "sampleinvite")
-        let register = app.buttons["注册并登录"]
+        let register = app.buttons["激活并进入轻旅"]
         for _ in 0..<3 where !register.isHittable { app.swipeUp() }
         XCTAssertTrue(register.isEnabled)
         XCTAssertTrue(register.isHittable)
@@ -132,6 +150,7 @@ final class AccountFlowTests: XCTestCase {
         tab.tap()
         let link = app.buttons[title]
         XCTAssertTrue(link.waitForExistence(timeout: 8))
+        for _ in 0..<3 where !link.isHittable { app.swipeUp() }
         link.tap()
     }
 

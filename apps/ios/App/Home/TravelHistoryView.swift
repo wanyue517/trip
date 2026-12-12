@@ -54,7 +54,7 @@ struct TravelHistoryView: View {
                     }
                 }
                 .buttonStyle(.plain)
-            }, footer: { EmptyView() }
+            }, afterRows: { EmptyView() }, footer: { EmptyView() }
         )
     }
 }
@@ -69,16 +69,17 @@ struct TravelConversationView: View {
     @State private var sending = false
     @State private var showsSpeechInput = false
     @State private var speechInputID = UUID()
-    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var intent: TravelIntentSnapshot?
 
     var body: some View {
         HistoryPageView(
             session: session, title: conversation.title, emptyTitle: "还没有历史消息", oldestFirst: true,
             incoming: acknowledged,
+            onVisit: loadIntent,
             fetch: { api, token, cursor in
                 try await api.messages(conversationID: conversation.id, using: token, cursor: cursor)
             },
-            row: { ConversationBubble(message: $0) }, footer: { composer }
+            row: { ConversationBubble(message: $0) }, afterRows: { conditions }, footer: { composer }
         )
         .navigationDestination(isPresented: $showsSpeechInput) {
             SpeechInputView(initialText: text, fieldTitle: "旅行消息", messageLimit: Self.messageLimit) { updated in
@@ -89,35 +90,67 @@ struct TravelConversationView: View {
     }
 
     private var composer: some View {
-        AppCard {
-            VStack(alignment: .leading, spacing: TripTheme.Space.small) {
-                AppTextArea(title: "旅行消息", placeholder: "补充目的地、日期或同行人数", value: $text,
-                            error: tooLong ? "一条消息最多可输入 \(Self.messageLimit) 个字符。" : nil)
+        VStack(alignment: .leading, spacing: TripTheme.Space.small) {
+            if tooLong {
+                AppText("一条消息最多可输入 \(Self.messageLimit) 个字符。", role: .caption, color: TripTheme.Palette.danger)
+            }
+            HStack(spacing: TripTheme.Space.xs) {
+                TextField("继续补充旅行要求", text: $text, axis: .vertical)
+                    .font(.body)
+                    .lineLimit(1...4)
+                    .accessibilityLabel("继续补充旅行要求")
                     .disabled(sending)
-                let layout = typeSize.isAccessibilitySize
-                    ? AnyLayout(VStackLayout(spacing: TripTheme.Space.small))
-                    : AnyLayout(HStackLayout(spacing: TripTheme.Space.small))
-                layout {
-                    composerActions
+                PlannerIconButton(title: "语音输入", icon: "mic") {
+                    speechInputID = UUID()
+                    showsSpeechInput = true
+                }
+                .disabled(sending)
+                PlannerIconButton(title: "发送消息", icon: "arrow.up", prominent: true, loading: sending) {
+                    Task { await send() }
+                }
+                .disabled(session.isBusy || content.isEmpty || tooLong)
+            }
+            .padding(.leading, TripTheme.Space.medium)
+            .padding(.trailing, TripTheme.Space.xs)
+            .frame(minHeight: TripTheme.Layout.fieldHeight)
+            .background(TripTheme.Palette.softSurface, in: RoundedRectangle(cornerRadius: TripTheme.Radius.field))
+        }
+        .padding(TripTheme.Space.medium)
+        .background(TripTheme.Palette.surface)
+    }
+
+    private var conditions: some View {
+        AppCard {
+            VStack(alignment: .leading, spacing: TripTheme.Space.medium) {
+                Label("旅行条件", systemImage: "checkmark.circle")
+                    .font(.headline)
+                    .foregroundStyle(TripTheme.Palette.action)
+                if let intent {
+                    if let from = intent.details.origin, let to = intent.details.destination {
+                        AppText("\(from) → \(to)", role: .card)
+                    }
+                    if let days = intent.details.days { AppTag(text: "\(days) 天") }
+                    if !intent.details.mustVisit.isEmpty {
+                        AppText("必去 · " + intent.details.mustVisit.joined(separator: "、"))
+                    }
+                    if intent.status == .confirmed {
+                        NavigationLink("查看全部规划") { AllRoutePlansView(intent: intent, session: session) }
+                            .buttonStyle(AppActionStyle())
+                    }
                 }
                 NavigationLink("核对旅行意图") {
-                    TravelIntentReviewView(conversationID: conversation.id, session: session)
+                    TravelIntentReviewView(conversationID: conversation.id, session: session) { intent = $0 }
                 }
-                .buttonStyle(AppActionStyle(variant: .secondary))
+                .buttonStyle(AppActionStyle(variant: intent?.status == .confirmed ? .secondary : .primary))
                 .disabled(session.isBusy)
             }
         }
     }
 
-    @ViewBuilder private var composerActions: some View {
-        AppButton(title: "语音输入", icon: "mic", variant: .secondary, disabled: sending) {
-            speechInputID = UUID()
-            showsSpeechInput = true
-        }
-        AppButton(title: "发送消息", icon: "arrow.up", loading: sending,
-                  disabled: session.isBusy || content.isEmpty || tooLong) {
-            Task { await send() }
-        }
+    private func loadIntent() async {
+        if let current = await session.authorized({ api, token in
+            try await api.currentIntent(conversationID: conversation.id, using: token)
+        }) { intent = current.intent }
     }
 
     private var content: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -136,6 +169,7 @@ struct TravelConversationView: View {
             acknowledged = message
             text = ""
             pending = nil
+            intent = nil
         }
     }
 
@@ -165,14 +199,16 @@ private struct ConversationBubble: View {
     }
 }
 
-private struct HistoryPageView<Item: Codable & Sendable & Identifiable, Row: View, Footer: View>: View {
+private struct HistoryPageView<Item: Codable & Sendable & Identifiable, Row: View, AfterRows: View, Footer: View>: View {
     let session: AccountSession
     let title: String
     let emptyTitle: String
     var oldestFirst = false
     var incoming: Item? = nil
+    var onVisit: (() async -> Void)? = nil
     let fetch: (AccountAPI, String, String?) async throws -> ConversationPage<Item>
     @ViewBuilder let row: (Item) -> Row
+    @ViewBuilder let afterRows: () -> AfterRows
     @ViewBuilder let footer: () -> Footer
 
     @State private var items = [Item]()
@@ -207,14 +243,18 @@ private struct HistoryPageView<Item: Codable & Sendable & Identifiable, Row: Vie
                         AppButton(title: "重试读取", variant: .secondary) { Task { await load() } }
                     }
                 }
-                footer()
+                afterRows()
             }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if session.user != nil { footer() }
         }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
         .task {
             if !loaded { await load() }
+            if loaded { await onVisit?() }
         }
         .onChange(of: incoming?.id, initial: true) { _, _ in
             if let incoming, !items.contains(where: { $0.id == incoming.id }) {

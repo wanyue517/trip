@@ -151,6 +151,21 @@ struct AccountAPI: Sendable {
                               body: JSONEncoder().encode(query), bearerToken: accessToken)
     }
 
+    func baselineBatch(intentID: String, using accessToken: String) async throws -> BaselineBatch {
+        try await client.send(.get, path: ["api", "v1", "planning", "intents", intentID, "baselines"], bearerToken: accessToken)
+    }
+
+    func submitBaselineBatch(intentID: String, key: UUID, using accessToken: String) async throws -> BaselineBatch {
+        do {
+            return try await client.send(.post, path: ["api", "v1", "planning", "intents", intentID, "baselines"],
+                                         bearerToken: accessToken, idempotencyKey: key.uuidString)
+        } catch APIClientError.server(status: 409, code: _, requestId: _) {
+            throw IntentRequestError.stale
+        } catch APIClientError.server(status: 422, code: _, requestId: _) {
+            throw IntentRequestError.tooManyStops
+        }
+    }
+
     func planningJob(id: String, using accessToken: String) async throws -> PlanningJob {
         try await client.send(.get, path: ["api", "v1", "planning", "jobs", id], bearerToken: accessToken)
     }

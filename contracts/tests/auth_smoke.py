@@ -304,6 +304,44 @@ def verify_planning_jobs(first, other, draft_id, confirmed_id):
         print("Baseline worker, route comparison, ownership and unknown estimates passed")
 
 
+def verify_baseline_batch(first, other):
+    token, other_token = first["accessToken"], other["accessToken"]
+    conversation = call("POST", "/ai/conversations", {"title": "Batch planning", "firstMessage": "成都到乐山"},
+                        token=token, request_key=str(uuid4()), expected=201)
+    draft = call("POST", "/ai/intents/parse", {
+        "conversationId": conversation["id"], "baseIntentVersion": 0, "timeZone": "Asia/Shanghai", "mode": "MANUAL",
+    }, token=token)
+    fields = {"origin": "成都", "destination": "乐山", "startDate": None, "endDate": None, "days": 2,
+              "mustVisit": [], "excluded": []}
+    confirmed = call("PATCH", f"/ai/intents/{draft['id']}", fields, token=token)
+    path = f"/planning/intents/{confirmed['id']}/baselines"
+    key = str(uuid4())
+    assert call("GET", path, token=token) == {"driving": None, "rail": None}
+    call("GET", path, token=other_token, expected=404)
+    call("POST", path, token=other_token, request_key=key, expected=404)
+    call("POST", f"/planning/intents/{draft['id']}/baselines", token=token, request_key=key, expected=409)
+
+    def submit(_):
+        batch = call("POST", path, token=token, request_key=key, expected=202)
+        assert batch["driving"]["kind"] == "BASELINE_DRIVING" and batch["rail"]["kind"] == "BASELINE_RAIL"
+        return tuple(batch[mode]["id"] for mode in ("driving", "rail"))
+
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        left, right = workers.map(submit, range(2))
+    assert left == right and left[0] != left[1]
+    deadline = monotonic() + 10
+    while True:
+        batch = call("GET", path, token=token)
+        if all(job["state"] == "PARTIAL" for job in batch.values()):
+            break
+        assert monotonic() < deadline, "both baseline jobs did not finish"
+        sleep(0.2)
+    assert submit(None) == left
+    report = call("POST", f"/planning/intents/{confirmed['id']}/options", {}, token=token)
+    assert {option["sourceJobId"] for option in report["options"]} == set(left)
+    print("Baseline batch ownership, atomic submission, concurrent replay and comparison passed")
+
+
 def main():
     call("GET", "/users/me", expected=401)
     call("POST", "/auth/register", {
@@ -324,6 +362,8 @@ def main():
     call("GET", references, token=other["accessToken"], expected=404)
     call("GET", f"/planning/intents/{draft_id}/references", token=first["accessToken"], expected=409)
     verify_planning_jobs(first, other, draft_id, confirmed_id)
+    if not os.environ.get("AMAP_WEB_KEY", "").strip():
+        verify_baseline_batch(first, other)
     call("POST", "/auth/login", {"username": user["username"], "password": "invalid"}, expected=401)
     login = call("POST", "/auth/login", {"username": user["username"].upper(), "password": PASSWORD})
     assert login["user"] == user

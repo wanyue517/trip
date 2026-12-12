@@ -50,6 +50,7 @@ struct RouteComparisonReport: Decodable, Sendable {
     }
 
     struct Option: Decodable, Sendable {
+        let sourceJobId: String
         let strategy: Strategy
         let mode: Mode
         let orderedStops: [String]
@@ -155,6 +156,7 @@ struct RouteComparisonView: View {
         .navigationTitle("比较路线方案")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
+        .safeAreaInset(edge: .bottom) { selectedPlanBar }
         .task { if initialReport == nil && report == nil { await refresh() } }
     }
 
@@ -223,9 +225,72 @@ struct RouteComparisonView: View {
                     }
                     .scrollIndicators(.hidden)
                 }
+                comparisonMetrics(result.options)
             }
             let focus = result.explanation?.notes.first { $0.optionId == "O\(current + 1)" }?.focus
             optionCard(result.options[current], focus: focus)
+        }
+    }
+
+    private func comparisonMetrics(_ options: [RouteComparisonReport.Option]) -> some View {
+        AppCard {
+            VStack(alignment: .leading, spacing: TripTheme.Space.medium) {
+                AppText("核心指标对比", role: .card)
+                metricRow("门到门在途总耗时", options: options) { option in
+                    option.inTransitSeconds.map(routeDuration) ?? "待核实"
+                }
+                Divider()
+                metricRow("顺路停留", options: options) { option in
+                    guard let place = option.insertedPlace else { return "无新增停留" }
+                    return "\(place) · \(option.addedStayMinutes) 分钟"
+                }
+                Divider()
+                metricRow("全团交通费用", options: options) { option in
+                    option.transportBudget?.total?.yuan ?? "待核实"
+                }
+            }
+        }
+    }
+
+    private func metricRow(_ title: String, options: [RouteComparisonReport.Option],
+                           value: (RouteComparisonReport.Option) -> String) -> some View {
+        VStack(alignment: .leading, spacing: TripTheme.Space.small) {
+            AppText(title, role: .caption, color: TripTheme.Palette.secondaryText)
+            let layout = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: TripTheme.Space.small))
+                : AnyLayout(HStackLayout(alignment: .top, spacing: TripTheme.Space.small))
+            layout {
+                ForEach(Array(options.enumerated()), id: \.offset) { entry in
+                    VStack(alignment: .leading, spacing: TripTheme.Space.xs) {
+                        AppText(entry.element.mode.title, role: .caption, color: TripTheme.Palette.secondaryText)
+                        AppText(value(entry.element), role: .card)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var selectedPlanBar: some View {
+        if let result = initialReport ?? report, !result.options.isEmpty {
+            let option = result.options[min(selectedOption, result.options.count - 1)]
+            if option.insertedPlace == nil {
+                HStack(spacing: TripTheme.Space.medium) {
+                    VStack(alignment: .leading, spacing: TripTheme.Space.xs) {
+                        AppText(option.strategy.title, role: .caption)
+                        AppText(option.transportBudget?.total?.yuan ?? "交通费用待核实", role: .caption,
+                                color: TripTheme.Palette.secondaryText)
+                    }
+                    NavigationLink("查看路线详情") {
+                        BaselineResultView(jobID: option.sourceJobId, session: session)
+                    }
+                    .buttonStyle(AppActionStyle())
+                }
+                .padding(TripTheme.Space.medium)
+                .background(TripTheme.Palette.surface)
+            }
         }
     }
 

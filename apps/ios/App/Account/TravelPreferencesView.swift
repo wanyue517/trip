@@ -67,34 +67,45 @@ struct TravelPreferences: Codable, Equatable, Sendable {
 
 struct TravelPreferencesView: View {
     let session: AccountSession
+    var onSaved: ((TravelPreferences) -> Void)? = nil
+    var embedded = false
     @State private var saved: TravelPreferences?
     @State private var draft = TravelPreferences.defaults
     @State private var didSave = false
     @State private var attemptedLoad = false
 
     var body: some View {
-        AppScaffold {
-            if let saved, session.user != nil {
-                form(changes: draft.changes(from: saved))
-            } else if session.user != nil && (!attemptedLoad || session.isBusy) {
-                ProgressView("正在读取旅行偏好")
-            } else if session.user != nil {
-                AppButton(title: "重试读取偏好", variant: .secondary) { Task { await load() } }
-            }
-            if let message = session.errorMessage {
-                AppText(message, color: TripTheme.Palette.danger)
+        Group {
+            if embedded {
+                content
+            } else {
+                AppScaffold { content }
+                    .navigationTitle("旅行偏好")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar(.visible, for: .navigationBar)
             }
         }
-        .navigationTitle("旅行偏好")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.visible, for: .navigationBar)
         .task { await load() }
+    }
+
+    @ViewBuilder private var content: some View {
+        if let saved, session.user != nil {
+            form(changes: draft.changes(from: saved))
+        } else if session.user != nil && (!attemptedLoad || session.isBusy) {
+            ProgressView("正在读取旅行偏好")
+        } else if session.user != nil {
+            AppButton(title: "重试读取偏好", variant: .secondary) { Task { await load() } }
+        }
+        if let message = session.errorMessage {
+            AppText(message, color: TripTheme.Palette.danger)
+        }
     }
 
     private func form(changes: TravelPreferences.Patch) -> some View {
         VStack(alignment: .leading, spacing: TripTheme.Space.standard) {
             AppCard {
                 VStack(alignment: .leading, spacing: TripTheme.Space.standard) {
+                    if embedded { AppText("旅行偏好", role: .section).accessibilityAddTraits(.isHeader) }
                     AppInput(title: "常用出发城市", placeholder: "例如成都", value: $draft.homeCity,
                              error: cityTooLong ? "最多可输入 80 个字符" : nil)
                     AppSection(title: "预算偏好") {
@@ -128,6 +139,7 @@ struct TravelPreferencesView: View {
                         saved = updated
                         draft = updated
                         didSave = true
+                        onSaved?(updated)
                     }
                 }
             }

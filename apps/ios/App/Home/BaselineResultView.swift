@@ -71,12 +71,10 @@ struct BaselineResultView: View {
                 AppStateView(title: session.errorMessage ?? "请先登录旅行账号", icon: "person.crop.circle")
             } else if let route {
                 summary(route)
-                NavigationLink("评估顺路地点") {
-                    DetourReviewView(jobID: jobID, route: route, session: session)
+                RouteSchematic(title: "城际路线地图", stops: route.stops.map(\.name))
+                AppSection(title: "城际分段与城市停留") {
+                    ForEach(route.legs) { leg in segment(leg, stops: route.stops) }
                 }
-                .buttonStyle(AppActionStyle(variant: .secondary))
-                .disabled(session.isBusy)
-                ForEach(route.legs) { leg in segment(leg, stops: route.stops) }
             } else if loaded {
                 AppStateView(title: "暂无路线结果", icon: "map")
             } else if let error = session.errorMessage {
@@ -86,18 +84,25 @@ struct BaselineResultView: View {
                 ProgressView("正在读取基准路线")
             }
         }
-        .navigationTitle("基准路线")
+        .navigationTitle("路线详情")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
+        .safeAreaInset(edge: .bottom) {
+            if let route {
+                NavigationLink("评估顺路地点") { DetourReviewView(jobID: jobID, route: route, session: session) }
+                    .buttonStyle(AppActionStyle())
+                    .disabled(session.isBusy)
+                    .padding(TripTheme.Space.medium)
+                    .background(TripTheme.Palette.surface)
+            }
+        }
         .task { if !loaded { await load() } }
     }
 
     private func summary(_ route: BaselinePlans.Route) -> some View {
         AppCard {
             VStack(alignment: .leading, spacing: TripTheme.Space.small) {
-                AppText("路线节点", role: .section)
-                RouteStopTimeline(stops: route.stops.map(\.name))
-                Divider()
+                AppText(route.stops.map(\.name).joined(separator: " → "), role: .section)
                 if let total = route.doorToDoorSeconds {
                     AppText("门到门总耗时约 \(minutes(total))")
                 } else {
@@ -151,6 +156,51 @@ struct BaselineResultView: View {
         }) {
             route = response.list.first?.route
             loaded = true
+        }
+    }
+}
+
+struct RouteSchematic: View {
+    let title: String
+    let stops: [String]
+
+    var body: some View {
+        AppCard {
+            VStack(alignment: .leading, spacing: TripTheme.Space.medium) {
+                Label(title, systemImage: "map")
+                    .font(.headline)
+                    .foregroundStyle(TripTheme.Palette.action)
+                ScrollView(.horizontal) {
+                    HStack(alignment: .top, spacing: 0) {
+                        ForEach(Array(stops.enumerated()), id: \.offset) { entry in
+                            VStack(spacing: TripTheme.Space.small) {
+                                Text(String(entry.offset + 1))
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(TripTheme.Palette.surface)
+                                    .padding(TripTheme.Space.small)
+                                    .background(TripTheme.Palette.action, in: Circle())
+                                    .accessibilityHidden(true)
+                                AppText(entry.element, role: .caption)
+                                    .multilineTextAlignment(.center)
+                            }
+                            .padding(.horizontal, TripTheme.Space.small)
+                            .frame(minWidth: 84, maxWidth: 130)
+                            .background(alignment: .topTrailing) {
+                                if entry.offset < stops.count - 1 {
+                                    Capsule()
+                                        .fill(TripTheme.Palette.action.opacity(0.35))
+                                        .frame(width: 40, height: 2)
+                                        .offset(x: 18, y: 16)
+                                }
+                            }
+                        }
+                    }
+                    .padding(TripTheme.Space.medium)
+                }
+                .scrollIndicators(.hidden)
+                .background(TripTheme.Palette.heroWash, in: RoundedRectangle(cornerRadius: TripTheme.Radius.field))
+                AppText("路线节点示意", role: .caption, color: TripTheme.Palette.secondaryText)
+            }
         }
     }
 }

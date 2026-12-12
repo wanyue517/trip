@@ -41,6 +41,20 @@ enum AccountFixture {
             let authorized = request.value(forHTTPHeaderField: "Authorization") == "Bearer fixture-renewed-access"
             let page = ConversationPage<TravelMessage>(list: [], nextCursor: nil)
             return try response(url, status: authorized ? 200 : 401, data: authorized ? page : nil)
+        case ("GET", "/api/v1/ai/conversations/81/intent"):
+            let authorized = request.value(forHTTPHeaderField: "Authorization") == "Bearer fixture-renewed-access"
+            let data: [String: String?] = ["intent": nil]
+            return try response(url, status: authorized ? 200 : 401, data: authorized ? data : nil)
+        case ("POST", "/api/v1/ai/conversations"):
+            let authorized = request.value(forHTTPHeaderField: "Authorization") == "Bearer fixture-renewed-access"
+            guard authorized else { return try response(url, status: 401, data: Optional<TravelConversation>.none) }
+            guard let body = request.httpBody,
+                  let input = try? JSONDecoder().decode(NewConversationFixture.self, from: body),
+                  !input.firstMessage.isEmpty, request.value(forHTTPHeaderField: "Idempotency-Key") != nil else {
+                return try response(url, status: 400, data: Optional<TravelConversation>.none)
+            }
+            return try response(url, status: 201,
+                data: TravelConversation(id: "81", title: input.title, updatedAt: "2027-01-12T00:00:00Z"))
         case ("POST", "/api/v1/auth/token/refresh"):
             guard let data = request.httpBody,
                   let form = try? JSONDecoder().decode(RefreshForm.self, from: data),
@@ -55,6 +69,11 @@ enum AccountFixture {
         default:
             return try response(url, status: 404, data: Optional<AccountProfile>.none)
         }
+    }
+
+    private struct NewConversationFixture: Decodable {
+        let title: String
+        let firstMessage: String
     }
 
     private static func preferenceResponse(_ request: URLRequest, url: URL) async throws -> (Data, URLResponse) {

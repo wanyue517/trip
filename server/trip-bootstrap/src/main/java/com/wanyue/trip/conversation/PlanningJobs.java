@@ -1,6 +1,7 @@
 package com.wanyue.trip.conversation;
 
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -16,6 +17,7 @@ import org.springframework.web.server.ResponseStatusException;
 @Profile("auth & !poc")
 class PlanningJobs {
     private static final int MAX_ATTEMPTS = 3;
+    private static final List<Kind> BASELINE_KINDS = List.of(Kind.BASELINE_DRIVING, Kind.BASELINE_RAIL);
     private final PlanningRepository repository;
     private final ConversationRepository conversations;
     private final IntentSnapshots intents;
@@ -54,6 +56,49 @@ class PlanningJobs {
 
     View latest(long ownerId, long intentId, Kind kind) {
         return repository.latest(ownerId, intentId, kind).map(this::view).orElse(null);
+    }
+
+    BaselineBatch baselines(long owner, long intent) {
+        intents.confirmedDetails(owner, intent);
+        return new BaselineBatch(latest(owner, intent, Kind.BASELINE_DRIVING), latest(owner, intent, Kind.BASELINE_RAIL));
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public BaselineBatch submitBaselines(long owner, long intentId, String key) {
+        conversations.lockOwner(owner);
+        intents.confirmedDetails(owner, intentId);
+        var selected = new EnumMap<Kind, View>(Kind.class);
+        for (Kind kind : BASELINE_KINDS) {
+            var replay = repository.byKey(owner, kind, key);
+            if (replay.isPresent()) {
+                if (replay.get().intentId() != intentId) { throw new ResponseStatusException(HttpStatus.CONFLICT); }
+                selected.put(kind, view(replay.get()));
+                continue;
+            }
+            repository.latest(owner, intentId, kind)
+                .filter(job -> job.state() != State.FAILED && job.state() != State.CANCELED)
+                .ifPresent(job -> selected.put(kind, view(job)));
+        }
+        var missing = BASELINE_KINDS.stream().filter(kind -> !selected.containsKey(kind)).toList();
+        if (!missing.isEmpty()) {
+            var intent = intents.requireCurrentConfirmed(owner, intentId);
+            if (intent.mustVisit().size() > BaselineRoutes.MAX_REQUIRED_STOPS) {
+                throw new ResponseStatusException(HttpStatusCode.valueOf(422));
+            }
+            // Acquire the same sequence lock as single submissions before checking global capacity.
+            long firstId = conversations.nextId("job");
+            long activeForIntent = selected.values().stream().filter(job -> !job.state().terminal()).count();
+            if (repository.queued() + missing.size() > 20 || repository.queued(owner) > activeForIntent) {
+                throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS);
+            }
+            for (int index = 0; index < missing.size(); index++) {
+                Kind kind = missing.get(index);
+                long id = index == 0 ? firstId : conversations.nextId("job");
+                repository.insert(id, owner, kind, intentId, key);
+                selected.put(kind, record(require(owner, id, false), "queued"));
+            }
+        }
+        return new BaselineBatch(selected.get(Kind.BASELINE_DRIVING), selected.get(Kind.BASELINE_RAIL));
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -113,7 +158,7 @@ class PlanningJobs {
 
     List<PlanComparison.Baseline> comparisonBaselines(long ownerId, long intentId, IntentDetails intent) {
         var baselines = new ArrayList<PlanComparison.Baseline>();
-        for (Kind kind : List.of(Kind.BASELINE_DRIVING, Kind.BASELINE_RAIL)) {
+        for (Kind kind : BASELINE_KINDS) {
             repository.comparisonBaseline(ownerId, intentId, kind).ifPresent(saved -> {
                 var valid = PlanValidation.baseline(saved.route(), intent, kind.mode());
                 baselines.add(valid ? saved : new PlanComparison.Baseline(saved.jobId(), null));
@@ -176,4 +221,5 @@ class PlanningJobs {
     record View(String id, String intentId, String kind, State state, String stage, long lastSeq, List<String> candidateIds) {}
     record Event(long seq, String type, View payload) {}
     record BaselinePlan(String id, BaselineRoutes.Route route) {}
+    record BaselineBatch(View driving, View rail) {}
 }

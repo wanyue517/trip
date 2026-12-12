@@ -13,63 +13,208 @@ struct HomeView: View {
     @State private var speech = false
     @State private var speechInputID = UUID()
 
+    let openHistory: () -> Void
+    let signIn: (String) -> Void
+    @Binding var incomingDraft: String?
+    @State private var preferences: TravelPreferences?
+    @State private var recent: [TravelConversation]?
+    @State private var created: TravelConversation?
+    @State private var submitting = false
+    @State private var showConversation = false
+
     var body: some View {
         AppScaffold {
-            VStack(alignment: .leading, spacing: TripTheme.Space.xs) {
-                AppText(session.user.map { "你好，\($0.displayName)" } ?? "轻旅 AI", role: .caption,
-                        color: TripTheme.Palette.secondaryText)
-                AppText("下一站想去哪里", role: .headline)
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityIdentifier("home-trip-question")
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            header
             hero
-            if session.user != nil {
-                NavigationLink("旅行会话") { TravelHistoryView(session: session) }
-                    .buttonStyle(AppActionStyle(variant: .secondary))
-            } else {
-                NavigationLink("登录后生成路线") { AccountView(session: session) }
-                    .buttonStyle(AppActionStyle(variant: .secondary))
+            if draftStorageError {
+                AppText("草稿暂时未能保存到本机。", role: .caption, color: TripTheme.Palette.danger)
             }
+            if let message = session.errorMessage {
+                AppText(message, color: TripTheme.Palette.danger)
+            }
+            recentSection
         }
         .navigationDestination(isPresented: $speech) {
-            SpeechInputView(initialText: draft) { updated in draft = updated }
+            SpeechInputView(initialText: draft) { draft = $0 }
                 .id(speechInputID)
         }
-        .onAppear(perform: loadDraft)
+        .navigationDestination(isPresented: $showConversation) {
+            if let created { TravelConversationView(conversation: created, session: session) }
+        }
+        .task {
+            loadDraft()
+            if let pending = incomingDraft, session.user != nil {
+                draft = pending
+                incomingDraft = nil
+            }
+            guard session.user != nil else { return }
+            preferences = await session.preferences()
+            if let page = await session.authorized({ api, token in
+                try await api.conversations(using: token, cursor: nil)
+            }) {
+                recent = Array(page.list.prefix(2))
+            }
+        }
         .onChange(of: draft) { _, value in persistDraft(value) }
     }
 
+    private var header: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center) {
+                greeting
+                Spacer(minLength: TripTheme.Space.small)
+                originLink
+            }
+            VStack(alignment: .leading, spacing: TripTheme.Space.small) {
+                greeting
+                originLink
+            }
+        }
+    }
+
+    private var greeting: some View {
+        VStack(alignment: .leading, spacing: TripTheme.Space.xs) {
+            AppText(session.user.map { "你好，\($0.displayName)" } ?? "轻旅 AI", role: .caption,
+                    color: TripTheme.Palette.secondaryText)
+            AppText("下一站想去哪里", role: .section)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("home-trip-question")
+        }
+    }
+
+    @ViewBuilder private var originLink: some View {
+        if session.user != nil {
+            NavigationLink {
+                TravelPreferencesView(session: session, onSaved: { preferences = $0 })
+            } label: {
+                let city = preferences?.homeCity ?? ""
+                Label(city.isEmpty ? "设置出发城市" : "\(city) · 出发", systemImage: "location.fill")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(TripTheme.Palette.action)
+                    .padding(.horizontal, TripTheme.Space.medium)
+                    .frame(minHeight: TripTheme.Layout.hitTarget)
+                    .background(TripTheme.Palette.surface, in: Capsule())
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
     private var hero: some View {
-        VStack(alignment: .leading, spacing: TripTheme.Space.standard) {
-            Label("轻旅 AI 规划师", systemImage: "sparkles")
-                .font(.headline)
-                .foregroundStyle(TripTheme.Palette.action)
-                .frame(maxWidth: .infinity, alignment: .leading)
+        VStack(spacing: TripTheme.Space.large) {
+            HStack(alignment: .top) {
+                Label("轻旅 AI 规划师", systemImage: "sparkles")
+                    .font(.headline)
+                    .foregroundStyle(TripTheme.Palette.action)
+                Spacer(minLength: TripTheme.Space.xs)
+                AppText("支持语音", role: .caption, color: TripTheme.Palette.secondaryText)
+                    .padding(.horizontal, TripTheme.Space.small)
+                    .padding(.vertical, TripTheme.Space.xs)
+                    .background(TripTheme.Palette.surface, in: Capsule())
+            }
             VStack(spacing: TripTheme.Space.small) {
                 AIVoiceButton {
                     speechInputID = UUID()
                     speech = true
                 }
-                AppText("点击话筒，说出旅行想法", color: TripTheme.Palette.secondaryText)
+                AppText("点击话筒，像聊天一样说出想法", role: .caption, color: TripTheme.Palette.secondaryText)
             }
-            AppInput(title: "旅行计划", placeholder: "想去哪、玩几天、和谁一起", value: $draft)
-            NavigationLink(draft.isEmpty ? "开始规划" : "继续编辑草稿") {
-                DraftPreviewView(draft: $draft, requestID: $draftRequestID,
-                                 storageError: $draftStorageError, session: session)
+            HStack(spacing: TripTheme.Space.small) {
+                TextField("想去哪、玩几天、和谁一起…", text: $draft, axis: .vertical)
+                    .font(.body)
+                    .lineLimit(1...4)
+                    .accessibilityLabel("输入旅行计划")
+                    .accessibilityIdentifier("planner-home-prompt")
+                PlannerIconButton(title: "生成旅行路线", icon: "arrow.up", prominent: true, loading: submitting) {
+                    Task { await createConversation() }
+                }
+                .disabled(content.isEmpty || content.utf16.count > 4000 || submitting)
             }
-            .buttonStyle(AppActionStyle(variant: .primary, large: true))
+            .padding(.leading, TripTheme.Space.medium)
+            .padding(.trailing, TripTheme.Space.xs)
+            .frame(minHeight: TripTheme.Layout.fieldHeight)
+            .background(TripTheme.Palette.surface, in: RoundedRectangle(cornerRadius: TripTheme.Radius.field))
+            if content.utf16.count > 4000 {
+                AppText("一条消息最多可输入 4000 个字符。", role: .caption, color: TripTheme.Palette.danger)
+            }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: TripTheme.Space.small) { suggestions }
+                VStack(alignment: .leading, spacing: TripTheme.Space.small) { suggestions }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
         .padding(TripTheme.Space.gutter)
-        .background {
-            RoundedRectangle(cornerRadius: TripTheme.Radius.hero).fill(TripTheme.Palette.heroWash)
-                .overlay(alignment: .topTrailing) { HeroRouteDecoration().padding(.top, TripTheme.Space.small) }
-                .clipShape(RoundedRectangle(cornerRadius: TripTheme.Radius.hero))
+        .background(TripTheme.Palette.heroWash, in: RoundedRectangle(cornerRadius: TripTheme.Radius.hero))
+        .shadow(color: TripTheme.Depth.shadow, radius: TripTheme.Depth.radius, y: TripTheme.Depth.offset)
+    }
+
+    private var suggestions: some View {
+        ForEach(["周末高铁 2 小时圈", "川渝结伴 6 日"], id: \.self) { example in
+            Button {
+                draft = example
+            } label: {
+                AppText(example, role: .caption)
+                    .padding(.horizontal, TripTheme.Space.medium)
+                    .frame(minHeight: TripTheme.Layout.hitTarget)
+                    .background(TripTheme.Palette.surface, in: Capsule())
+            }
+            .buttonStyle(.plain)
         }
-        .overlay {
-            RoundedRectangle(cornerRadius: TripTheme.Radius.hero)
-                .strokeBorder(TripTheme.Palette.surface.opacity(0.8))
-                .allowsHitTesting(false)
+    }
+
+    @ViewBuilder private var recentSection: some View {
+        if session.user == nil {
+            AppButton(title: "登录后生成路线", variant: .secondary) { signIn(content) }
+        } else {
+            VStack(alignment: .leading, spacing: TripTheme.Space.medium) {
+                HStack {
+                    AppText("最近规划", role: .card).accessibilityAddTraits(.isHeader)
+                    Spacer()
+                    Button("全部规划", action: openHistory)
+                        .frame(minHeight: TripTheme.Layout.hitTarget)
+                }
+                if let recent, !recent.isEmpty {
+                    ForEach(recent) { item in
+                        NavigationLink {
+                            TravelConversationView(conversation: item, session: session)
+                        } label: {
+                            AppCard {
+                                HStack(spacing: TripTheme.Space.medium) {
+                                    Image(systemName: "point.topleft.down.to.point.bottomright.curvepath")
+                                        .foregroundStyle(TripTheme.Palette.action)
+                                        .accessibilityHidden(true)
+                                    AppText(item.title, role: .card)
+                                    Spacer()
+                                    Image(systemName: "chevron.right").accessibilityHidden(true)
+                                }
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                } else if recent?.isEmpty == true {
+                    AppText("还没有旅行规划", color: TripTheme.Palette.secondaryText)
+                }
+            }
+        }
+    }
+
+    private var content: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private func createConversation() async {
+        guard !content.isEmpty, content.utf16.count <= 4000, !submitting else { return }
+        guard session.user != nil else { signIn(content); return }
+        submitting = true
+        defer { submitting = false }
+        let message = content
+        let key = draftRequestID
+        let title = String((message.components(separatedBy: .newlines).first ?? message).unicodeScalars.prefix(50))
+        if let conversation = await session.authorized({ api, token in
+            try await api.createConversation(title: title, firstMessage: message, requestID: key, using: token)
+        }) {
+            if draftRequestID == key { draft = "" }
+            let remaining = (recent ?? []).filter { $0.id != conversation.id }
+            recent = Array(([conversation] + remaining).prefix(2))
+            created = conversation
+            showConversation = true
         }
     }
 
@@ -119,88 +264,6 @@ struct HomeView: View {
             draftStorageError = false
         } catch {
             draftStorageError = true
-        }
-    }
-}
-
-private struct HeroRouteDecoration: View {
-    var body: some View {
-        Canvas { context, size in
-            let width = size.width, height = size.height
-            let start = CGPoint(x: width * 0.26, y: height * 0.85)
-            let end = CGPoint(x: width * 0.92, y: height * 0.20)
-            var path = Path()
-            path.move(to: start)
-            path.addCurve(to: end, control1: CGPoint(x: width * 0.90, y: height * 0.95),
-                          control2: CGPoint(x: width * 0.46, y: height * 0.09))
-            context.stroke(path, with: .color(TripTheme.Palette.action.opacity(0.22)),
-                           style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [4, 6]))
-            for point in [start, end] {
-                let marker = CGRect(x: point.x - 4, y: point.y - 4, width: 8, height: 8)
-                context.fill(Path(ellipseIn: marker), with: .color(TripTheme.Palette.action.opacity(0.25)))
-            }
-        }
-        .frame(width: 164, height: 150)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-}
-
-private struct DraftPreviewView: View {
-    @Binding var draft: String
-    @Binding var requestID: UUID
-    @Binding var storageError: Bool
-    let session: AccountSession
-    @State private var created: TravelConversation?
-    @State private var showsConversation = false
-    @State private var submitted = false
-
-    var body: some View {
-        AppScaffold {
-            AppTextArea(title: "旅行需求", placeholder: "例如，成都出发，去乐山玩两天", value: $draft)
-                .disabled(session.isBusy)
-            if storageError {
-                AppText("草稿未能保存到本机，请暂时保留此页面中的文字。", color: TripTheme.Palette.danger)
-            }
-            if session.user != nil {
-                AppButton(title: "创建会话并发送", loading: session.isBusy, disabled: content.isEmpty || tooLong) {
-                    Task { await create() }
-                }
-                if tooLong {
-                    AppText("一条消息最多可输入 4000 个字符。", color: TripTheme.Palette.danger)
-                }
-            } else if !content.isEmpty {
-                AppText("登录后的草稿可以提交为旅行会话。", color: TripTheme.Palette.secondaryText)
-            }
-            if submitted && created == nil, let error = session.errorMessage {
-                AppText(error, color: TripTheme.Palette.danger)
-            }
-        }
-        .navigationDestination(isPresented: $showsConversation) {
-            if let created { TravelConversationView(conversation: created, session: session) }
-        }
-        .navigationTitle("旅行草稿")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.visible, for: .navigationBar)
-    }
-
-    private var content: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private var tooLong: Bool { content.utf16.count > 4000 }
-
-    private func create() async {
-        guard !content.isEmpty, !tooLong else { return }
-        submitted = true
-        created = nil
-        let text = content
-        let key = requestID
-        let firstLine = text.components(separatedBy: .newlines).first ?? text
-        let title = String(firstLine.unicodeScalars.prefix(50))
-        if let conversation = await session.authorized({ api, token in
-            try await api.createConversation(title: title, firstMessage: text, requestID: key, using: token)
-        }) {
-            if requestID == key { draft = "" }
-            created = conversation
-            showsConversation = true
         }
     }
 }

@@ -41,11 +41,14 @@ struct TravelIntentDetails: Codable, Equatable, Sendable {
 struct TravelIntentReviewView: View {
     let conversationID: String
     let session: AccountSession
+    var onConfirmed: ((TravelIntentSnapshot) -> Void)? = nil
     @State private var snapshot: TravelIntentSnapshot?
     @State private var form = IntentForm()
     @State private var loaded = false
     @State private var hasChanges = false
     @State private var confirmsModel = false
+    @State private var showPlans = false
+    @State private var generateOnOpen = false
 
     var body: some View {
         AppScaffold {
@@ -77,6 +80,11 @@ struct TravelIntentReviewView: View {
         .navigationTitle("核对旅行意图")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
+        .navigationDestination(isPresented: $showPlans) {
+            if let snapshot, snapshot.status == .confirmed {
+                AllRoutePlansView(intent: snapshot, session: session, generateOnOpen: generateOnOpen)
+            }
+        }
         .task { if !loaded { await load() } }
         .onChange(of: form) { _, newValue in
             hasChanges = snapshot.map { newValue != IntentForm(details: $0.details) } ?? false
@@ -105,31 +113,28 @@ struct TravelIntentReviewView: View {
                     AppTextArea(title: "必去地点", placeholder: "每行一个地点，按到访顺序填写", value: $form.mustVisit)
                     AppTextArea(title: "避开的地点", placeholder: "每行一个地点", value: $form.excluded)
                 }
-                AppButton(title: "确认旅行意图", loading: session.isBusy,
-                          disabled: !form.canConfirm || (snapshot.status == .confirmed && !hasChanges)) {
-                    Task { await confirm(snapshot.id) }
-                }
                 if snapshot.status == .confirmed && !hasChanges {
-                    NavigationLink("比较路线方案") {
-                        RouteComparisonView(intentID: snapshot.id, session: session)
+                    AppButton(title: "查看全部规划") {
+                        generateOnOpen = false
+                        showPlans = true
                     }
-                    .buttonStyle(AppActionStyle(variant: .secondary))
-                    NavigationLink("查看规划任务") {
-                        PlanningProgressView(intentID: snapshot.id, session: session)
+                    AppDisclosure(title: "分项交通参考") {
+                        VStack(spacing: TripTheme.Space.small) {
+                            NavigationLink("地点与交通参考") { TravelReferenceView(intentID: snapshot.id, session: session) }
+                            NavigationLink("驾车基准路线") {
+                                PlanningProgressView(intentID: snapshot.id, session: session, kind: .driving)
+                            }
+                            NavigationLink("铁路基准路线") {
+                                PlanningProgressView(intentID: snapshot.id, session: session, kind: .rail)
+                            }
+                        }
+                        .buttonStyle(AppActionStyle(variant: .secondary))
                     }
-                    .buttonStyle(AppActionStyle(variant: .secondary))
-                    NavigationLink("地点与交通参考") {
-                        TravelReferenceView(intentID: snapshot.id, session: session)
+                } else {
+                    AppButton(title: "确认条件并生成方案", loading: session.isBusy, disabled: !form.canConfirm) {
+                        Task { await confirm(snapshot.id) }
                     }
-                    .buttonStyle(AppActionStyle(variant: .secondary))
-                    NavigationLink("驾车基准路线") {
-                        PlanningProgressView(intentID: snapshot.id, session: session, kind: .driving)
-                    }
-                    .buttonStyle(AppActionStyle(variant: .secondary))
-                    NavigationLink("铁路基准路线") {
-                        PlanningProgressView(intentID: snapshot.id, session: session, kind: .rail)
-                    }
-                    .buttonStyle(AppActionStyle(variant: .secondary))
+                    AppText("生成交通路线时会向高德查询这些地点。", role: .caption, color: TripTheme.Palette.secondaryText)
                 }
             }
         }
@@ -170,6 +175,9 @@ struct TravelIntentReviewView: View {
             try await api.confirmIntent(snapshotID: id, details: fields, using: token)
         }) {
             show(confirmed)
+            onConfirmed?(confirmed)
+            generateOnOpen = true
+            showPlans = true
         }
     }
 

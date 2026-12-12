@@ -18,7 +18,7 @@ struct TripShell: View {
                             .id(draftOwner)
                     } else {
                         AppScaffold {
-                            AppHeader(title: "规划")
+                            AppHeader(title: "行程")
                             AppStateView(title: "登录后查看旅行会话", icon: "person.crop.circle")
                             NavigationLink("账号与登录") { AccountView(session: account) }
                                 .buttonStyle(AppActionStyle())
@@ -29,6 +29,16 @@ struct TripShell: View {
                 .safeAreaInset(edge: .bottom, spacing: 0) { AppTabBar(selection: $tab) }
             }
             .tag(TripTab.planning)
+
+            NavigationStack {
+                AppScaffold {
+                    AppHeader(title: "足迹")
+                    AppStateView(title: "足迹尚未开放", icon: "map")
+                }
+                .toolbar(.hidden, for: .navigationBar)
+                .safeAreaInset(edge: .bottom, spacing: 0) { AppTabBar(selection: $tab) }
+            }
+            .tag(TripTab.footprints)
 
             NavigationStack {
                 AppScaffold {
@@ -43,12 +53,21 @@ struct TripShell: View {
                     .padding(TripTheme.Space.gutter)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(TripTheme.Palette.heroWash, in: RoundedRectangle(cornerRadius: TripTheme.Radius.hero))
+                    if account.user != nil {
+                        TravelPreferencesView(session: account, embedded: true)
+                            .id(draftOwner)
+                    }
                     AppCard {
                         VStack(spacing: TripTheme.Space.medium) {
                             NavigationLink(account.user == nil ? "账号与登录" : "账号资料") {
                                 AccountView(session: account)
                             }
                             .buttonStyle(AppActionStyle(variant: account.user == nil ? .primary : .secondary))
+                            if account.user != nil {
+                                AppButton(title: "退出当前登录", variant: .quiet, disabled: account.isBusy) {
+                                    Task { await account.logout() }
+                                }
+                            }
                             #if DEBUG
                             NavigationLink("组件目录") { ComponentCatalogView() }
                                 .buttonStyle(AppActionStyle(variant: .secondary))
@@ -78,34 +97,49 @@ private struct HomeTab: View {
     let localStore: ModelContainer?
     let session: AccountSession
     @Binding var tab: TripTab
+    @State private var incomingDraft: String?
+    @State private var requiresAccount = false
 
     var body: some View {
         NavigationStack {
-            HomeView(ownerID: ownerID, localStore: localStore, session: session)
+            HomeView(ownerID: ownerID, localStore: localStore, session: session,
+                     openHistory: { tab = .planning },
+                     signIn: { text in
+                         incomingDraft = text.isEmpty ? nil : text
+                         requiresAccount = true
+                     }, incomingDraft: $incomingDraft)
                 .id(ownerID)
                 .toolbar(.hidden, for: .navigationBar)
                 .safeAreaInset(edge: .bottom, spacing: 0) { AppTabBar(selection: $tab) }
+        }
+        .sheet(isPresented: $requiresAccount) {
+            NavigationStack { AccountView(session: session) }
+        }
+        .onChange(of: session.user?.id) { _, accountID in
+            if accountID != nil { requiresAccount = false }
         }
     }
 }
 
 private enum TripTab: String, CaseIterable, Identifiable {
-    case home, planning, account
+    case home, planning, footprints, account
     var id: Self { self }
 
     var title: String {
         switch self {
         case .home: "首页"
-        case .planning: "规划"
+        case .planning: "行程"
+        case .footprints: "足迹"
         case .account: "我的"
         }
     }
 
     var icon: String {
         switch self {
-        case .home: "house"
-        case .planning: "map"
-        case .account: "person.crop.circle"
+        case .home: "location.north.circle"
+        case .planning: "suitcase.rolling"
+        case .footprints: "map"
+        case .account: "person"
         }
     }
 }
@@ -126,8 +160,6 @@ private struct AppTabBar: View {
                     .foregroundStyle(tint(for: tab))
                     .padding(.vertical, TripTheme.Space.xs)
                     .frame(maxWidth: .infinity, minHeight: TripTheme.Layout.hitTarget)
-                    .background(selection == tab ? TripTheme.Palette.actionSurface : .clear,
-                                in: RoundedRectangle(cornerRadius: TripTheme.Radius.button))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

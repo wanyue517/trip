@@ -7,6 +7,35 @@ servers:
 security:
   - bearer: []
 paths:
+  /planning/intents/{id}/baselines:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {$ref: '#/components/schemas/ID'}
+    get:
+      summary: Read the latest driving and railway jobs for an owned confirmed intent
+      responses:
+        '200': {$ref: '#/components/responses/BaselineBatch'}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+    post:
+      summary: Queue both baseline modes from one user action
+      description: Reuses current usable or active jobs. A retry with the same key replays jobs created for that key. Missing jobs are inserted atomically.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        '202': {$ref: '#/components/responses/BaselineBatch'}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
   /planning/jobs:
     get:
       summary: Read the newest job of the requested kind for an intent owned by the current user
@@ -227,6 +256,18 @@ components:
       required: true
       schema: {$ref: '#/components/schemas/ID'}
   schemas:
+    BaselineBatch:
+      type: object
+      required: [driving, rail]
+      properties:
+        driving:
+          oneOf:
+            - $ref: '#/components/schemas/Job'
+            - type: 'null'
+        rail:
+          oneOf:
+            - $ref: '#/components/schemas/Job'
+            - type: 'null'
     RouteComparison:
       type: object
       required: [intentId, groupBudgetCny, strictBudget, baselineCount, excludedByIntent, excludedByBudget, discardedInvalid, state, options, explanation]
@@ -408,6 +449,15 @@ components:
             max: {type: number, minimum: 0}
     OptionalSeconds: {type: [integer, 'null'], minimum: 0}
   responses:
+    BaselineBatch:
+      description: Current driving and rail job snapshots
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Envelope'
+              - properties:
+                  data: {$ref: '#/components/schemas/BaselineBatch'}
     Job:
       description: Current state of the job
       content:

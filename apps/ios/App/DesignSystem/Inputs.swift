@@ -73,20 +73,38 @@ struct AppSecretInput: View {
     @Binding var value: String
     var contentType: UITextContentType = .password
     @FocusState private var focused: Bool
+    @State private var revealed = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: TripTheme.Space.small) {
             AppText(title, role: .caption)
-            SecureField(placeholder, text: $value)
+            HStack(spacing: TripTheme.Space.xs) {
+                Group {
+                    if revealed {
+                        TextField(placeholder, text: $value)
+                    } else {
+                        SecureField(placeholder, text: $value)
+                    }
+                }
                 .font(.body)
                 .textContentType(contentType)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .accessibilityLabel(title)
                 .focused($focused)
-                .padding(.horizontal, TripTheme.Space.standard)
-                .frame(minHeight: TripTheme.Layout.fieldHeight)
-                .modifier(AppFieldSurface(focused: focused, invalid: false))
+                Button { revealed.toggle() } label: {
+                    Image(systemName: revealed ? "eye.slash" : "eye")
+                        .foregroundStyle(TripTheme.Palette.secondaryText)
+                        .frame(width: TripTheme.Layout.hitTarget, height: TripTheme.Layout.hitTarget)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(revealed ? "隐藏密码" : "显示密码")
+            }
+            .padding(.leading, TripTheme.Space.standard)
+            .padding(.trailing, TripTheme.Space.xs)
+            .frame(minHeight: TripTheme.Layout.fieldHeight)
+            .modifier(AppFieldSurface(focused: focused, invalid: false))
         }
     }
 }

@@ -13,11 +13,11 @@ final class RouteProbeTests: XCTestCase {
         XCTAssertTrue(login.exists)
         XCTAssertFalse(app.buttons["查看示例节点"].exists)
         addScreenshot("W03-首页")
-        app.buttons["规划"].tap()
+        app.buttons["行程"].tap()
         XCTAssertTrue(app.staticTexts["登录后查看旅行会话"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["查看示例节点"].exists)
         app.buttons["账号与登录"].tap()
-        XCTAssertTrue(app.textFields["账号名"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.textFields["账号名称"].waitForExistence(timeout: 5))
     }
 
     @MainActor

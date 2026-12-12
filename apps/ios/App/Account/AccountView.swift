@@ -15,6 +15,10 @@ struct AccountView: View {
             } else {
                 loginHeader
                 form
+                Label("默认私密", systemImage: "lock")
+                    .font(.subheadline)
+                    .foregroundStyle(TripTheme.Palette.secondaryText)
+                    .frame(maxWidth: .infinity)
             }
             if let message = session.errorMessage {
                 AppText(message, color: TripTheme.Palette.danger)
@@ -47,13 +51,16 @@ struct AccountView: View {
 
     private var loginHeader: some View {
         VStack(alignment: .leading, spacing: TripTheme.Space.medium) {
-            Image(systemName: "location.north.circle.fill")
-                .font(.system(size: 36))
-                .foregroundStyle(TripTheme.Palette.action)
-                .accessibilityHidden(true)
-            AppText("轻旅 AI", role: .headline)
+            HStack {
+                Label("轻旅 AI", systemImage: "location.north.circle.fill")
+                    .font(.headline)
+                    .foregroundStyle(TripTheme.Palette.action)
+                Spacer(minLength: TripTheme.Space.small)
+                AppTag(text: "受邀体验版")
+            }
+            AppText("欢迎开启下一段轻盈旅程", role: .headline)
                 .accessibilityAddTraits(.isHeader)
-            AppText("登录后继续你的旅行规划", color: TripTheme.Palette.secondaryText)
+            AppText("使用已有账号或收到的邀请码进入。", color: TripTheme.Palette.secondaryText)
         }
         .padding(TripTheme.Space.gutter)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -64,6 +71,18 @@ struct AccountView: View {
         AppCard(padding: TripTheme.Space.gutter) {
             VStack(alignment: .leading, spacing: TripTheme.Space.standard) {
                 AppSegmented(options: Mode.allCases, title: { $0.rawValue }, selection: $mode)
+                if mode == .register {
+                    AppInput(title: "邀请码", placeholder: "输入收到的六位邀请码", value: $invitation)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                }
+                AppInput(title: "账号名称", placeholder: "输入账号名称", value: $username)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                AppSecretInput(title: "访问密码", placeholder: "输入密码", value: $password,
+                               contentType: mode == .register ? .newPassword : .password)
+                AppButton(title: mode == .register ? "激活并进入轻旅" : "登录进入轻旅", loading: session.isBusy,
+                          disabled: !canSubmit, action: submit)
                 AppDisclosure(title: "服务设置") {
                     AppInput(title: "服务地址", placeholder: ServiceEndpoint.defaultAddress, value: $address, keyboard: .URL)
                         .textInputAutocapitalization(.never)
@@ -71,21 +90,8 @@ struct AccountView: View {
                 }
                 if let url = URL(string: address.trimmingCharacters(in: .whitespacesAndNewlines)),
                    ServiceEndpoint.isDefaultHTTP(url) {
-                    AppText("此测试地址使用 HTTP，登录信息未加密。请使用测试账号。", role: .caption,
-                            color: TripTheme.Palette.secondaryText)
+                    AppText("当前是 HTTP 测试服务，请使用测试账号。", role: .caption, color: TripTheme.Palette.secondaryText)
                 }
-                AppInput(title: "账号名", placeholder: "输入账号名", value: $username)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                AppSecretInput(title: "密码", placeholder: "输入密码", value: $password,
-                               contentType: mode == .register ? .newPassword : .password)
-                if mode == .register {
-                    AppInput(title: "邀请码", placeholder: "输入收到的邀请码", value: $invitation)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                }
-                AppButton(title: mode == .register ? "注册并登录" : "登录账号", loading: session.isBusy,
-                          disabled: !canSubmit, action: submit)
             }
         }
         .disabled(session.isBusy)
@@ -139,7 +145,7 @@ struct AccountView: View {
     }
 
     private enum Mode: String, CaseIterable {
-        case login = "登录"
-        case register = "受邀注册"
+        case login = "账号登录"
+        case register = "邀请码激活"
     }
 }

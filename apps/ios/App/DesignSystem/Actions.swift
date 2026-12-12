@@ -79,6 +79,34 @@ struct AppButton: View {
     }
 }
 
+struct PlannerIconButton: View {
+    let title: String
+    let icon: String
+    var prominent = false
+    var loading = false
+    let action: () -> Void
+    @Environment(\.isEnabled) private var enabled
+
+    var body: some View {
+        Button(action: action) {
+            Group {
+                if loading {
+                    ProgressView().tint(TripTheme.Palette.surface)
+                } else {
+                    Image(systemName: icon).font(.body.weight(.semibold))
+                }
+            }
+            .frame(width: TripTheme.Layout.hitTarget, height: TripTheme.Layout.hitTarget)
+            .foregroundStyle(prominent ? TripTheme.Palette.surface : TripTheme.Palette.action)
+            .background(prominent ? TripTheme.Palette.action : TripTheme.Palette.actionSurface, in: Circle())
+            .opacity(enabled ? 1 : 0.55)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .disabled(loading)
+    }
+}
+
 struct AIVoiceButton: View {
     enum Phase { case idle, listening, processing, ready, error }
     var phase: Phase = .idle
@@ -90,17 +118,17 @@ struct AIVoiceButton: View {
         Button(action: action) {
             Image(systemName: icon)
                 .font(.system(size: 27, weight: .medium))
-                .foregroundStyle(phase == .error ? TripTheme.Palette.danger : TripTheme.Palette.action)
-                .frame(width: 68, height: 68)
-                .background(.white, in: Circle())
-                .overlay { Circle().strokeBorder(TripTheme.Palette.aiGradient, lineWidth: 2) }
+                .foregroundStyle(phase == .error ? TripTheme.Palette.danger : TripTheme.Palette.text)
+                .frame(width: 72, height: 72)
+                .background(TripTheme.Palette.aiGradient, in: Circle())
+                .overlay { Circle().strokeBorder(TripTheme.Palette.surface.opacity(0.8), lineWidth: 1) }
                 .background {
                     Circle().fill(TripTheme.Palette.aiGradient)
                         .scaleEffect(pulse ? 1.32 : 1.10)
                         .opacity(pulse ? 0.18 : 0.52)
                         .blur(radius: 6)
                 }
-                .frame(width: 84, height: 84)
+                .frame(width: 96, height: 96)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

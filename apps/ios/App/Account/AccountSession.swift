@@ -70,6 +70,11 @@ final class AccountSession {
     }
 
     func authorized<Value: Sendable>(_ request: (AccountAPI, String) async throws -> Value) async -> Value? {
+        while isBusy {
+            do { try await Task.sleep(for: .milliseconds(50)) }
+            catch { return nil }
+        }
+        guard !Task.isCancelled else { return nil }
         var result: Value?
         await perform {
             let api = try AccountAPI(address: serviceAddress, transport: transport)
