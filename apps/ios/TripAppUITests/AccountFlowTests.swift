@@ -33,12 +33,7 @@ final class AccountFlowTests: XCTestCase {
         app.launch()
         guard registerFixture(in: app) else { return }
         app.navigationBars.buttons.firstMatch.tap()
-        app.buttons["首页"].tap()
-
-        let history = app.buttons["旅行会话"]
-        XCTAssertTrue(history.waitForExistence(timeout: 8))
-        if !history.isHittable { app.swipeUp() }
-        history.tap()
+        app.buttons["规划"].tap()
         let item = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "周末旅行测试")).firstMatch
         XCTAssertTrue(item.waitForExistence(timeout: 8))
         item.tap()

@@ -2,18 +2,19 @@ import XCTest
 
 final class RouteProbeTests: XCTestCase {
     @MainActor
-    func testRouteSheetShowsFixtureNodes() {
+    func testHomeAndPlanningLeadToAccountWithoutSampleRoutes() {
         let app = XCUIApplication()
+        app.launchEnvironment["TRIP_AUTH_FIXTURE_ID"] = UUID().uuidString
         app.launch()
 
+        XCTAssertTrue(app.buttons["登录后生成路线"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["查看示例节点"].exists)
         addScreenshot("W03-首页")
-        let route = app.buttons["查看示例节点"]
-        if !route.isHittable { app.swipeUp() }
-        route.tap()
-        XCTAssertTrue(app.staticTexts["成都"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["乐山"].exists)
-        app.buttons["关闭"].tap()
-        XCTAssertTrue(app.buttons["查看示例节点"].waitForExistence(timeout: 5))
+        app.buttons["规划"].tap()
+        XCTAssertTrue(app.staticTexts["登录后查看旅行会话"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["查看示例节点"].exists)
+        app.buttons["账号与登录"].tap()
+        XCTAssertTrue(app.textFields["账号名"].waitForExistence(timeout: 5))
     }
 
     @MainActor

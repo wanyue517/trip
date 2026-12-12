@@ -26,6 +26,7 @@ struct TripApp: App {
     }
 }
 
+#if DEBUG
 struct RouteProbeView: View {
     var body: some View {
         AppScaffold {
@@ -41,10 +42,10 @@ struct RouteProbeView: View {
                         .buttonStyle(AppActionStyle(variant: .secondary))
                 }
             }
-            SampleRouteCard()
         }
         .toolbar(.visible, for: .navigationBar)
         .navigationTitle("验证工具")
         .navigationBarTitleDisplayMode(.inline)
     }
 }
+#endif

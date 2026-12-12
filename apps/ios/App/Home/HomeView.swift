@@ -5,7 +5,6 @@ struct HomeView: View {
     let ownerID: String
     let localStore: ModelContainer?
     let session: AccountSession
-    let showFootprints: () -> Void
     @State private var draft = ""
     @State private var draftRequestID = UUID()
     @State private var draftContext: ModelContext?
@@ -22,15 +21,9 @@ struct HomeView: View {
             if session.user != nil {
                 NavigationLink("旅行会话") { TravelHistoryView(session: session) }
                     .buttonStyle(AppActionStyle(variant: .secondary))
-            }
-            AppSection(title: "旅程示例") { SampleRouteCard() }
-            AppSection(title: "旅行足迹") {
-                AppCard {
-                    VStack(alignment: .leading, spacing: TripTheme.Space.small) {
-                        AppText("还没有到访记录", role: .card)
-                        AppButton(title: "查看足迹", icon: "arrow.right", variant: .quiet, action: showFootprints)
-                    }
-                }
+            } else {
+                NavigationLink("登录后生成路线") { AccountView(session: session) }
+                    .buttonStyle(AppActionStyle(variant: .secondary))
             }
         }
         .navigationDestination(isPresented: $speech) {
@@ -146,29 +139,6 @@ private struct HeroRouteDecoration: View {
     }
 }
 
-struct SampleRouteCard: View {
-    @State private var showsRoute = false
-
-    var body: some View {
-        AppCard(padding: TripTheme.Space.gutter) {
-            VStack(alignment: .leading, spacing: TripTheme.Space.medium) {
-                AppTag(text: "示例行程", positive: true)
-                AppText("成都 → 乐山", role: .card)
-                AppText("两站 · 周末短途", role: .caption, color: TripTheme.Palette.secondaryText)
-                AppButton(title: "查看示例节点", icon: "arrow.right", variant: .secondary) {
-                    showsRoute = true
-                }
-            }
-        }
-        .sheet(isPresented: $showsRoute) {
-            AppSheet(title: "示例路线") {
-                Label("成都", systemImage: "1.circle").font(.body)
-                Label("乐山", systemImage: "2.circle").font(.body)
-            }
-        }
-    }
-}
-
 private struct DraftPreviewView: View {
     @Binding var draft: String
     @Binding var requestID: UUID
@@ -198,7 +168,6 @@ private struct DraftPreviewView: View {
             if submitted && created == nil, let error = session.errorMessage {
                 AppText(error, color: TripTheme.Palette.danger)
             }
-            AppSection(title: "路线示例") { SampleRouteCard() }
         }
         .navigationDestination(isPresented: $showsConversation) {
             if let created { TravelConversationView(conversation: created, session: session) }

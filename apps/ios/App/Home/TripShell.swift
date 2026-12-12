@@ -12,30 +12,23 @@ struct TripShell: View {
                 .tag(TripTab.home)
 
             NavigationStack {
-                AppScaffold {
-                    AppHeader(title: "行程")
-                    SampleRouteCard()
-                }
-                .toolbar(.hidden, for: .navigationBar)
-                .safeAreaInset(edge: .bottom, spacing: 0) { AppTabBar(selection: $tab) }
-            }
-            .tag(TripTab.trips)
-
-            NavigationStack {
-                AppScaffold {
-                    AppHeader(title: "足迹")
-                    AppCard {
-                        VStack(alignment: .leading, spacing: TripTheme.Space.standard) {
-                            AppStateView(title: "还没有旅行足迹", icon: "mappin.and.ellipse",
-                                         detail: "旅行中的到访地点会出现在这里。")
-                            AppButton(title: "看看行程", variant: .secondary) { tab = .trips }
+                Group {
+                    if account.user != nil {
+                        TravelHistoryView(session: account)
+                            .id(draftOwner)
+                    } else {
+                        AppScaffold {
+                            AppHeader(title: "规划")
+                            AppStateView(title: "登录后查看旅行会话", icon: "person.crop.circle")
+                            NavigationLink("账号与登录") { AccountView(session: account) }
+                                .buttonStyle(AppActionStyle())
                         }
+                        .toolbar(.hidden, for: .navigationBar)
                     }
                 }
-                .toolbar(.hidden, for: .navigationBar)
                 .safeAreaInset(edge: .bottom, spacing: 0) { AppTabBar(selection: $tab) }
             }
-            .tag(TripTab.footprints)
+            .tag(TripTab.planning)
 
             NavigationStack {
                 AppScaffold {
@@ -46,10 +39,12 @@ struct TripShell: View {
                                 AccountView(session: account)
                             }
                             .buttonStyle(AppActionStyle())
+                            #if DEBUG
                             NavigationLink("组件目录") { ComponentCatalogView() }
                                 .buttonStyle(AppActionStyle(variant: .secondary))
                             NavigationLink("验证工具") { RouteProbeView() }
                                 .buttonStyle(AppActionStyle(variant: .quiet))
+                            #endif
                         }
                     }
                 }
@@ -76,8 +71,7 @@ private struct HomeTab: View {
 
     var body: some View {
         NavigationStack {
-            HomeView(ownerID: ownerID, localStore: localStore, session: session,
-                     showFootprints: { tab = .footprints })
+            HomeView(ownerID: ownerID, localStore: localStore, session: session)
                 .id(ownerID)
                 .toolbar(.hidden, for: .navigationBar)
                 .safeAreaInset(edge: .bottom, spacing: 0) { AppTabBar(selection: $tab) }
@@ -86,14 +80,13 @@ private struct HomeTab: View {
 }
 
 private enum TripTab: String, CaseIterable, Identifiable {
-    case home, trips, footprints, account
+    case home, planning, account
     var id: Self { self }
 
     var title: String {
         switch self {
         case .home: "首页"
-        case .trips: "行程"
-        case .footprints: "足迹"
+        case .planning: "规划"
         case .account: "我的"
         }
     }
@@ -101,8 +94,7 @@ private enum TripTab: String, CaseIterable, Identifiable {
     var icon: String {
         switch self {
         case .home: "house"
-        case .trips: "map"
-        case .footprints: "point.bottomleft.forward.to.point.topright.scurvepath"
+        case .planning: "map"
         case .account: "person.crop.circle"
         }
     }
