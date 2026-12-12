@@ -41,6 +41,7 @@ struct SpeechInputView: View {
                     Button("停止并转写", systemImage: "stop.circle") {
                         input.transcribe()
                     }
+                    .accessibilityIdentifier("speech-recording-outcome")
                 case .transcribing:
                     ProgressView("正在转写")
                 }
@@ -49,6 +50,7 @@ struct SpeechInputView: View {
                 }
                 if let message = input.message {
                     Text(message)
+                        .accessibilityIdentifier("speech-recording-outcome")
                 }
             }
             if let onUseText {
@@ -67,7 +69,8 @@ struct SpeechInputView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { input.cancel() }
         }
-        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { notification in
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)
+            .receive(on: DispatchQueue.main)) { notification in
             if let value = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
                AVAudioSession.InterruptionType(rawValue: value) == .began {
                 input.interruptRecording()
@@ -107,6 +110,11 @@ private final class SpeechInput {
 
     func start() async {
         guard phase == .idle else { return }
+        guard hasUsageDescription("NSMicrophoneUsageDescription"),
+              hasUsageDescription("NSSpeechRecognitionUsageDescription") else {
+            message = "此安装缺少录音或语音识别权限说明，可以继续输入文字。"
+            return
+        }
         let currentAttempt = UUID()
         attempt = currentAttempt
         phase = .requesting
@@ -119,7 +127,8 @@ private final class SpeechInput {
             return
         }
         let speechAllowed = await withCheckedContinuation { continuation in
-            SFSpeechRecognizer.requestAuthorization { status in
+            // Speech can invoke this callback off the main queue. Resuming the task returns to the main actor.
+            SFSpeechRecognizer.requestAuthorization { @Sendable status in
                 continuation.resume(returning: status == .authorized)
             }
         }
@@ -201,6 +210,11 @@ private final class SpeechInput {
     func interruptRecording() {
         guard phase == .recording else { return }
         finish("录音被系统中断，已有文字已保留。")
+    }
+
+    private func hasUsageDescription(_ key: String) -> Bool {
+        guard let description = Bundle.main.object(forInfoDictionaryKey: key) as? String else { return false }
+        return !description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     private func append(_ transcription: String) {

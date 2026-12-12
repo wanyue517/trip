@@ -34,6 +34,37 @@ final class RouteProbeTests: XCTestCase {
     }
 
     @MainActor
+    func testStartingRecordingHandlesSystemPermissionsWithoutExiting() {
+        let app = XCUIApplication()
+        let alerts = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts
+        app.launch()
+
+        openDiagnostics(app)
+        app.buttons["录音与转写"].tap()
+        let start = app.buttons["开始录音"]
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
+        start.tap()
+
+        let microphoneAlert = alerts.containing(.staticText, identifier: "用于录制你主动口述的旅行需求。").firstMatch
+        if microphoneAlert.waitForExistence(timeout: 5) {
+            let allow = microphoneAlert.buttons.matching(NSPredicate(format: "label IN %@", ["OK", "Allow"])).firstMatch
+            XCTAssertTrue(allow.exists)
+            allow.tap()
+        }
+        let speechAlert = alerts.containing(.staticText, identifier: "用于在设备上将录音转写为可编辑的文字。").firstMatch
+        if speechAlert.waitForExistence(timeout: 5) {
+            speechAlert.buttons.firstMatch.tap()
+        }
+
+        let outcome = app.descendants(matching: .any).matching(identifier: "speech-recording-outcome").firstMatch
+        XCTAssertTrue(outcome.waitForExistence(timeout: 8))
+        XCTAssertFalse(app.staticTexts["麦克风权限未开启，可以继续输入文字。"].exists)
+        XCTAssertFalse(app.staticTexts["此安装缺少录音或语音识别权限说明，可以继续输入文字。"].exists)
+        XCTAssertEqual(app.state, .runningForeground)
+        XCTAssertTrue(app.textViews["speech-input-draft"].exists)
+    }
+
+    @MainActor
     func testPhotoProbeOpensWithoutRequestingPhotoAccess() {
         let app = XCUIApplication()
         app.launch()
