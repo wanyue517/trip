@@ -2,7 +2,7 @@
 
 `ios-ci` 验证无签名的 Release 归档、App 图标和模拟器。需要上传时，在 GitHub Actions 手动运行 `ios-testflight` 的 `main` 分支。工作流使用 Xcode 26.3 签名、归档和上传，导出的构建限 TestFlight 内部测试。
 
-如需自行签名，从 `ios-ci` 的 Artifacts 下载 `TripApp-unsigned-ipa`，解压 GitHub 提供的 ZIP 后取得 `TripApp-unsigned.ipa`。这是普通的 arm64 iPhone Release 版本。使用自己的签名身份和匹配的描述文件签名后再安装。
+如需自行签名，从 `ios-ci` 的 Artifacts 下载 `TripApp-unsigned-ipa`，解压 GitHub 提供的 ZIP 后取得 `TripApp-unsigned.ipa`。该 arm64 iPhone Release 包含高德地图 SDK。使用自己的签名身份和匹配的描述文件签名后再安装。
 
 ## 1. 准备 Apple 账号和文件
 
@@ -45,7 +45,7 @@ openssl pkcs12 -export -inkey ios-distribution.key -in ios-distribution.pem -out
 
 在 [GitHub Actions](https://github.com/wanyue517/trip/actions/workflows/ios-testflight.yml) 中选择 **Run workflow → main → Run workflow**。上传完成后到 **App Store Connect → App → TestFlight**，等 Apple 处理构建，填写页面要求的测试或合规信息，再将构建添加到内部测试组。用组内受邀账号登录 iPhone 的 TestFlight 安装。 [Apple 内部测试说明](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers/)
 
-要在路线详情和行程里启用原生高德地图，在 GitHub Actions 配置 `AMAP_IOS_KEY` Secret 和 `TRIP_PRIVACY_POLICY_URL` Variable。iOS Key 要匹配最终签名使用的 Bundle ID。隐私政策应为已发布的 HTTPS 页面并包含高德 SDK 信息。自行签名时下载 `TripApp-amap-unsigned-ipa`，使用 TestFlight 时勾选 `include_amap`。用户首次打开原生地图时会看到隐私说明。缺少原生地图配置时，页面可打开高德网页版。 [高德 iOS SDK 隐私说明](https://lbs.amap.com/api/ios-sdk/guide/create-project/note)
+要在路线详情和行程里启用原生高德地图，在 GitHub Actions 配置 `AMAP_IOS_KEY` Secret 和 `TRIP_PRIVACY_POLICY_URL` Variable。iOS Key 要匹配最终签名使用的 Bundle ID。隐私政策应为已发布的 HTTPS 页面并包含高德 SDK 信息。使用 TestFlight 时勾选 `include_amap`。用户首次打开原生地图时会看到隐私说明。缺少原生地图配置时，页面可打开高德网页版。 [高德 iOS SDK 隐私说明](https://lbs.amap.com/api/ios-sdk/guide/create-project/note)
 
 ## 4. 按报错定位
 

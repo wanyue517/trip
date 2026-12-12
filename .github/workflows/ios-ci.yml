@@ -7,22 +7,6 @@ permissions:
 jobs:
   archive:
     runs-on: macos-15
-    timeout-minutes: 10
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
-    steps:
-      - uses: actions/checkout@v4
-      - name: Verify the unsigned iOS Release archive
-        working-directory: apps/ios
-        run: bash ci/testflight.sh validate "${{ runner.temp }}/TripApp-unsigned.ipa"
-      - name: Upload the unsigned iPhone IPA
-        uses: actions/upload-artifact@v4
-        with:
-          name: TripApp-unsigned-ipa
-          path: ${{ runner.temp }}/TripApp-unsigned.ipa
-          if-no-files-found: error
-  amap-archive:
-    runs-on: macos-15
     timeout-minutes: 12
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
@@ -34,20 +18,15 @@ jobs:
       - name: Install the pinned AMap SDK
         working-directory: apps/ios
         run: pod install --deployment
-      - name: Link the AMap bridge in an unsigned iPhone archive
+      - name: Build the unsigned iPhone IPA with AMap
         working-directory: apps/ios
-        run: bash ci/testflight.sh validate "${{ runner.temp }}/TripApp-amap-unsigned.ipa"
-      - name: Upload the unsigned AMap iPhone IPA
+        run: bash ci/testflight.sh validate "${{ runner.temp }}/TripApp-unsigned.ipa"
+      - name: Upload the unsigned iPhone IPA
         uses: actions/upload-artifact@v4
         with:
-          name: TripApp-amap-unsigned-ipa
-          path: ${{ runner.temp }}/TripApp-amap-unsigned.ipa
+          name: TripApp-unsigned-ipa
+          path: ${{ runner.temp }}/TripApp-unsigned.ipa
           if-no-files-found: error
-      - name: Save resolved AMap dependency versions
-        uses: actions/upload-artifact@v4
-        with:
-          name: AMap-Podfile-lock
-          path: apps/ios/Podfile.lock
   simulator:
     runs-on: macos-15
     timeout-minutes: 40
