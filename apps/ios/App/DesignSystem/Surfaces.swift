@@ -140,6 +140,7 @@ struct AppHeader: View {
 }
 
 struct AppScaffold<Content: View>: View {
+    var keyboardDismissMode: ScrollDismissesKeyboardMode = .interactively
     @ViewBuilder let content: Content
 
     var body: some View {
@@ -151,6 +152,6 @@ struct AppScaffold<Content: View>: View {
                 .frame(maxWidth: .infinity)
         }
         .background(TripTheme.Palette.background.ignoresSafeArea())
-        .scrollDismissesKeyboard(.interactively)
+        .scrollDismissesKeyboard(keyboardDismissMode)
     }
 }

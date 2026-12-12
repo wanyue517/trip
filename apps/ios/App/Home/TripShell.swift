@@ -78,10 +78,10 @@ private struct HomeTab: View {
         NavigationStack {
             HomeView(ownerID: ownerID, localStore: localStore, session: session,
                      showFootprints: { tab = .footprints })
+                .id(ownerID)
                 .toolbar(.hidden, for: .navigationBar)
                 .safeAreaInset(edge: .bottom, spacing: 0) { AppTabBar(selection: $tab) }
         }
-        .id(ownerID)
     }
 }
 

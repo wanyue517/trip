@@ -9,7 +9,7 @@ struct AccountView: View {
     @State private var invitation = ""
 
     var body: some View {
-        AppScaffold {
+        AppScaffold(keyboardDismissMode: .immediately) {
             if let user = session.user {
                 profileCard(user)
             } else {

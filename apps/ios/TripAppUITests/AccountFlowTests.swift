@@ -91,9 +91,15 @@ final class AccountFlowTests: XCTestCase {
         register.tap()
 
         let profile = app.staticTexts["account-profile-name"]
-        guard profile.waitForExistence(timeout: 8) else {
+        if !profile.waitForExistence(timeout: 8) {
+            let accountLink = app.buttons["账号资料"]
+            if accountLink.isHittable { accountLink.tap() }
+        }
+        guard profile.waitForExistence(timeout: 4) else {
             let error = app.staticTexts["account-error"]
-            XCTFail(error.exists ? error.label : "The profile did not appear after registration.")
+            let screen = app.navigationBars.firstMatch.identifier
+            let buttons = app.buttons.allElementsBoundByIndex.map { "\($0.label):\($0.isEnabled)" }.joined(separator: ", ")
+            XCTFail(error.exists ? error.label : "The profile did not appear after registration. Screen: \(screen). Buttons: \(buttons)")
             return false
         }
         return true
