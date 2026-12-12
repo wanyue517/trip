@@ -12,6 +12,7 @@ struct HomeView: View {
     @State private var draftRecord: LocalDraft?
     @State private var draftStorageError = false
     @State private var speech = false
+    @State private var speechInputID = UUID()
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -34,6 +35,7 @@ struct HomeView: View {
         }
         .navigationDestination(isPresented: $speech) {
             SpeechInputView(initialText: draft) { updated in draft = updated }
+                .id(speechInputID)
         }
         .onAppear(perform: loadDraft)
         .onChange(of: draft) { _, value in persistDraft(value) }
@@ -52,7 +54,10 @@ struct HomeView: View {
                     AppText("想到哪里、玩几天，先记下一段旅行想法。", color: TripTheme.Palette.secondaryText)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                AIVoiceButton { speech = true }
+                AIVoiceButton {
+                    speechInputID = UUID()
+                    speech = true
+                }
             }
             NavigationLink(draft.isEmpty ? "开始规划" : "继续编辑草稿") {
                 DraftPreviewView(draft: $draft, requestID: $draftRequestID,

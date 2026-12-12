@@ -60,6 +60,7 @@ struct TravelConversationView: View {
     @State private var acknowledged: TravelMessage?
     @State private var sending = false
     @State private var showsSpeechInput = false
+    @State private var speechInputID = UUID()
 
     var body: some View {
         HistoryPageView(
@@ -83,6 +84,7 @@ struct TravelConversationView: View {
             SpeechInputView(initialText: text, fieldTitle: "旅行消息", messageLimit: Self.messageLimit) { updated in
                 text = updated
             }
+            .id(speechInputID)
         }
     }
 
@@ -93,6 +95,7 @@ struct TravelConversationView: View {
                             error: tooLong ? "一条消息最多可输入 \(Self.messageLimit) 个字符。" : nil)
                     .disabled(sending)
                 AppButton(title: "语音输入", icon: "mic", variant: .secondary, disabled: sending) {
+                    speechInputID = UUID()
                     showsSpeechInput = true
                 }
                 AppButton(title: "发送消息", loading: sending,
